@@ -11,8 +11,10 @@
  * - Atmospheric firelight pools and drifting forge embers
  */
 
+import { AssetManager } from './assets.js';
 import { AudioManager } from './audio.js';
 import { Bellows } from './bellows.js';
+import { drawBrassRivet, drawCornerFiligree, EffectsSystem } from './effects.js';
 import { LevelManager } from './levels.js';
 import { Player } from './player.js';
 import { SettingsManager } from './settings.js';
@@ -183,7 +185,11 @@ export class Game {
       },
     };
 
-    this.embers = this._createEmbers(26);
+    this.assets = new AssetManager();
+    this.effects = new EffectsSystem(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    this._chartCache = null;
+    this.playTime = 0;
+    this.score = 0;
 
     this.audio = new AudioManager();
     this.settings = new SettingsManager();
@@ -194,6 +200,10 @@ export class Game {
     this.temperature = new TemperatureSystem({ hearths: this.levels.getCurrentHearths() });
     this._applyLevelEnvironment();
     this._loadingTimer = null;
+
+    this.assets.preloadAll().then(() => {
+      this._chartCache = null;
+    });
 
     this.ui = new UI({
       onStartLevel: (levelId) => this.startLevelWithTransition(levelId),
@@ -248,21 +258,6 @@ export class Game {
     this.resize();
   }
 
-  _createEmbers(count) {
-    const list = [];
-    for (let i = 0; i < count; i += 1) {
-      list.push({
-        x: Math.random() * LOGICAL_WIDTH,
-        y: Math.random() * LOGICAL_HEIGHT,
-        size: 1.2 + Math.random() * 2.2,
-        speedY: 14 + Math.random() * 24,
-        driftPhase: Math.random() * Math.PI * 2,
-        alpha: 0.2 + Math.random() * 0.5,
-      });
-    }
-    return list;
-  }
-
   _applyLevelEnvironment() {
     const env = this.levels.getCurrentEnvironment();
     this.environment = {
@@ -276,6 +271,7 @@ export class Game {
       declinationStorm: { ...env.declinationStorm },
     };
     this.temperature.configureHearths(this.levels.getCurrentHearths());
+    this._chartCache = null;
   }
 
   _attachListeners() {
@@ -552,9 +548,13 @@ export class Game {
     this.player.reset(COMPASS_POS.x + 150, COMPASS_POS.y + 42);
     this.bellows.reset();
     this.temperature.reset();
+    this.effects.reset();
     this.compass.pulseFlash = 0;
+    this.playTime = 0;
+    this.score = 0;
     this.ui.updateEnvironment(this.environment.thermalPhase);
     this.ui.updateTemperature(this.temperature.value);
+    this.ui.updateSessionMetrics(this.playTime, this.score);
   }
 
   startGame() {
@@ -627,12 +627,15 @@ export class Game {
       return false;
     }
 
-    this.temperature.distributeAirflow(
+    const hit = this.temperature.distributeAirflow(
       this.bellows.heatPerPump,
       COMPASS_POS.x,
       COMPASS_POS.y,
       this.compass.angle
     );
+    if (hit) {
+      this.effects.emitForgeSparks(hit.x, hit.y, 8);
+    }
     this.compass.pulseFlash = 1;
     this.ui.updateTemperature(this.temperature.value);
     this.audio.playBellowsPulse();
@@ -759,28 +762,14 @@ export class Game {
     compass.pulseFlash = Math.max(0, compass.pulseFlash - dt * 2.6);
   }
 
-  _updateEmbers(dt) {
-    const motionScale = this.settings.get().reducedAnimations ? 0.22 : 1.0;
-    const windPush = Math.cos(this.environment.windDirection) * this.environment.windIntensity * 45;
-    for (const e of this.embers) {
-      e.y -= e.speedY * motionScale * dt;
-      e.x += (Math.sin(this.elapsedTime * 2 + e.driftPhase) * 14 + windPush) * motionScale * dt;
-      if (e.y < 60) {
-        e.y = LOGICAL_HEIGHT - 36;
-        e.x = 80 + Math.random() * (LOGICAL_WIDTH - 160);
-      }
-      if (e.x < 40) e.x = LOGICAL_WIDTH - 40;
-      if (e.x > LOGICAL_WIDTH - 40) e.x = 40;
-    }
-  }
-
   update(dt) {
     this.elapsedTime += dt;
+    const motionScale = this.settings.get().reducedAnimations ? 0.22 : 1.0;
+
     this._updateCompass(dt);
-    this._updateEmbers(dt);
+    this.effects.update(dt, this.elapsedTime, this.environment, this.temperature.hearths, motionScale);
 
     if (this.state === GAME_STATES.MAIN_MENU) {
-      // Keep the background forge flames & bellows breathing gently on the menu
       this.bellows.update(dt, 'expansion');
       for (const hearth of this.temperature.hearths) {
         hearth.time += dt;
@@ -789,11 +778,19 @@ export class Game {
     }
 
     if (this.state === GAME_STATES.PLAYING) {
+      this.playTime += dt;
       this._updateEnvironment(dt);
       this.player.update(dt, this.input, this.chartBounds);
       this.bellows.update(dt, this.environment.thermalPhase);
       this.temperature.update(dt, this.environment);
+
+      const safeCount = this.temperature.getSafeCount();
+      if (safeCount > 0) {
+        this.score += safeCount * 10 * dt;
+      }
+
       this.ui.updateTemperature(this.temperature.value);
+      this.ui.updateSessionMetrics(this.playTime, this.score);
     }
   }
 
@@ -812,6 +809,7 @@ export class Game {
     ctx.scale(scale, scale);
 
     this._renderOceanAndChart(ctx);
+    this.effects.renderWind(ctx, this.environment.windIntensity);
     this._renderCopperConduits(ctx);
     this.bellows.renderPipeAirflow(ctx);
 
@@ -820,10 +818,14 @@ export class Game {
       : null;
 
     this._renderAzimuthCompass(ctx);
+    this.effects.renderSmoke(ctx);
     this.temperature.renderHearths(ctx, targeted ? targeted.id : null);
+    this.effects.renderSparks(ctx);
     this.bellows.render(ctx, this.elapsedTime);
 
-    this._renderEmbers(ctx);
+    this.effects.renderStormClouds(ctx, this.environment);
+    this.effects.renderEmbers(ctx, this.temperature.normalized);
+    this._renderCriticalEdgeGlow(ctx);
     this._renderInfoPlaques(ctx, targeted);
 
     if (this.state !== GAME_STATES.MAIN_MENU) {
@@ -833,145 +835,219 @@ export class Game {
     ctx.restore();
   }
 
-  _renderOceanAndChart(ctx) {
+  _ensureChartCache() {
+    if (this._chartCache) {
+      return this._chartCache;
+    }
+
+    const offscreen = document.createElement('canvas');
+    offscreen.width = LOGICAL_WIDTH;
+    offscreen.height = LOGICAL_HEIGHT;
+    const c = offscreen.getContext('2d');
+    if (!c) {
+      return null;
+    }
+
     const { x, y, width, height } = this.chartBounds;
     const cx = COMPASS_POS.x;
     const cy = COMPASS_POS.y;
 
-    // Deep navy ocean frame with subtle radial depth
+    const parchmentGrad = c.createRadialGradient(cx, cy + 70, 90, cx, cy + 70, 740);
+    parchmentGrad.addColorStop(0, '#f4e7c6');
+    parchmentGrad.addColorStop(0.6, '#e1cb97');
+    parchmentGrad.addColorStop(1, '#ba965c');
+    c.fillStyle = parchmentGrad;
+    c.beginPath();
+    c.roundRect(x, y, width, height, 10);
+    c.fill();
+
+    c.save();
+    c.beginPath();
+    c.roundRect(x, y, width, height, 10);
+    c.clip();
+
+    // Subtle procedural parchment grain speckles
+    for (let i = 0; i < 240; i += 1) {
+      const gx = x + ((i * 73) % width);
+      const gy = y + ((i * 41 + Math.floor(i / 12) * 19) % height);
+      const gr = (i % 3) + 0.6;
+      c.fillStyle = i % 2 === 0 ? 'rgba(92, 66, 36, 0.045)' : 'rgba(255, 246, 220, 0.06)';
+      c.beginPath();
+      c.arc(gx, gy, gr, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    // Latitude / longitude grid
+    c.strokeStyle = 'rgba(78, 56, 36, 0.14)';
+    c.lineWidth = 1;
+    c.beginPath();
+    for (let gx = x + 64; gx < x + width; gx += 64) {
+      c.moveTo(gx, y);
+      c.lineTo(gx, y + height);
+    }
+    for (let gy = y + 64; gy < y + height; gy += 64) {
+      c.moveTo(x, gy);
+      c.lineTo(x + width, gy);
+    }
+    c.stroke();
+
+    // Radiating rhumb lines
+    c.strokeStyle = 'rgba(110, 76, 34, 0.12)';
+    c.lineWidth = 1;
+    c.beginPath();
+    for (let i = 0; i < 16; i += 1) {
+      const angle = (i / 16) * Math.PI * 2;
+      c.moveTo(cx, cy);
+      c.lineTo(cx + Math.cos(angle) * 860, cy + Math.sin(angle) * 860);
+    }
+    c.stroke();
+
+    // Preloaded SVG compass rose watermark behind central compass
+    const roseImg = this.assets.get('compassRose');
+    if (roseImg) {
+      c.save();
+      c.globalAlpha = 0.24;
+      c.drawImage(roseImg, cx - 156, cy - 156, 312, 312);
+      c.restore();
+    }
+
+    // Subtle sea contour tint
+    const coastalWash = c.createLinearGradient(0, y, 0, y + height);
+    coastalWash.addColorStop(0, 'rgba(30, 82, 106, 0.08)');
+    coastalWash.addColorStop(0.5, 'rgba(30, 82, 106, 0)');
+    coastalWash.addColorStop(1, 'rgba(30, 82, 106, 0.1)');
+    c.fillStyle = coastalWash;
+    c.fillRect(x, y, width, height);
+
+    this._renderIslands(c);
+    this._renderNavigationRoutes(c);
+
+    // Subtle ancient cartographer markings
+    c.fillStyle = 'rgba(78, 56, 36, 0.44)';
+    c.font = 'italic 600 12px Georgia, serif';
+    c.textAlign = 'center';
+    c.fillText('MARE IGNIS', 640, 114);
+    c.font = '700 9.5px Georgia, serif';
+    c.textAlign = 'left';
+    c.fillText('LAT 34°N · LON 18°W', x + 28, y + height - 50);
+
+    // Aged parchment edge vignette
+    const edgeGrad = c.createRadialGradient(cx, cy + 80, width * 0.32, cx, cy + 80, width * 0.68);
+    edgeGrad.addColorStop(0, 'rgba(37, 25, 15, 0)');
+    edgeGrad.addColorStop(1, 'rgba(37, 25, 15, 0.32)');
+    c.fillStyle = edgeGrad;
+    c.fillRect(x, y, width, height);
+
+    this._renderScaleBar(c, x + 26, y + height - 28);
+    c.restore();
+
+    // Outer brass chart border + inner ink frame
+    c.strokeStyle = '#d4a145';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.roundRect(x, y, width, height, 10);
+    c.stroke();
+
+    c.strokeStyle = 'rgba(78, 56, 36, 0.58)';
+    c.lineWidth = 1.25;
+    c.beginPath();
+    c.roundRect(x + 8, y + 8, width - 16, height - 16, 6);
+    c.stroke();
+
+    // Ornate corner brass filigree brackets
+    drawCornerFiligree(c, x + 2, y + 2, 26, 1, 1);
+    drawCornerFiligree(c, x + width - 2, y + 2, 26, -1, 1);
+    drawCornerFiligree(c, x + 2, y + height - 2, 26, 1, -1);
+    drawCornerFiligree(c, x + width - 2, y + height - 2, 26, -1, -1);
+
+    // Border degree ticks
+    c.strokeStyle = 'rgba(78, 56, 36, 0.42)';
+    c.lineWidth = 1;
+    for (let tx = x + 32; tx <= x + width - 32; tx += 32) {
+      const tall = (tx - x) % 128 === 0 ? 7 : 4;
+      c.beginPath();
+      c.moveTo(tx, y + 8);
+      c.lineTo(tx, y + 8 + tall);
+      c.moveTo(tx, y + height - 8);
+      c.lineTo(tx, y + height - 8 - tall);
+      c.stroke();
+    }
+
+    this._chartCache = offscreen;
+    return offscreen;
+  }
+
+  _renderOceanAndChart(ctx) {
+    const { x, y, width, height } = this.chartBounds;
+    const cx = COMPASS_POS.x;
+    const cy = COMPASS_POS.y;
+    const waveSpeed = this.settings.get().reducedAnimations ? 0.2 : 0.6;
+
     const seaGrad = ctx.createRadialGradient(cx, cy, 140, cx, cy, 860);
     seaGrad.addColorStop(0, '#10324c');
     seaGrad.addColorStop(1, '#05121d');
     ctx.fillStyle = seaGrad;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Subtle ocean wave arcs outside chart border
-    ctx.strokeStyle = 'rgba(130, 182, 218, 0.08)';
-    ctx.lineWidth = 1;
-    for (let wy = 24; wy < LOGICAL_HEIGHT; wy += 36) {
+    // Animated ocean waves outside chart border
+    ctx.strokeStyle = 'rgba(130, 182, 218, 0.1)';
+    ctx.lineWidth = 1.1;
+    for (let wy = 18; wy < LOGICAL_HEIGHT; wy += 32) {
       ctx.beginPath();
       for (let wx = 0; wx <= LOGICAL_WIDTH; wx += 48) {
-        const dy = Math.sin(wx * 0.02 + this.elapsedTime * 0.6 + wy) * 3;
+        const dy = Math.sin(wx * 0.02 + this.elapsedTime * waveSpeed + wy) * 3.2;
         if (wx === 0) ctx.moveTo(wx, wy + dy);
         else ctx.lineTo(wx, wy + dy);
       }
       ctx.stroke();
     }
 
-    // Antique parchment nautical chart surface
-    const parchmentGrad = ctx.createRadialGradient(cx, cy + 70, 90, cx, cy + 70, 740);
-    parchmentGrad.addColorStop(0, '#f3e5c3');
-    parchmentGrad.addColorStop(0.62, '#e1cb97');
-    parchmentGrad.addColorStop(1, '#bc985e');
-    ctx.fillStyle = parchmentGrad;
-    ctx.beginPath();
-    ctx.roundRect(x, y, width, height, 10);
-    ctx.fill();
+    const cache = this._ensureChartCache();
+    if (cache) {
+      ctx.drawImage(cache, 0, 0);
+    }
 
-    // Clipped interior cartography
+    // Dynamic atmospheric overlays clipped to chart interior
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(x, y, width, height, 10);
     ctx.clip();
 
-    // Latitude / longitude grid
-    ctx.strokeStyle = 'rgba(78, 56, 36, 0.14)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let gx = x + 64; gx < x + width; gx += 64) {
-      ctx.moveTo(gx, y);
-      ctx.lineTo(gx, y + height);
-    }
-    for (let gy = y + 64; gy < y + height; gy += 64) {
-      ctx.moveTo(x, gy);
-      ctx.lineTo(x + width, gy);
-    }
-    ctx.stroke();
-
-    // Radiating rhumb lines from the central compass
-    ctx.strokeStyle = 'rgba(110, 76, 34, 0.12)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let i = 0; i < 16; i += 1) {
-      const angle = (i / 16) * Math.PI * 2;
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(angle) * 860, cy + Math.sin(angle) * 860);
-    }
-    ctx.stroke();
-
-    // Subtle sea contour tint around lower edges
-    const coastalWash = ctx.createLinearGradient(0, y, 0, y + height);
-    coastalWash.addColorStop(0, 'rgba(30, 82, 106, 0.08)');
-    coastalWash.addColorStop(0.5, 'rgba(30, 82, 106, 0)');
-    coastalWash.addColorStop(1, 'rgba(30, 82, 106, 0.09)');
-    ctx.fillStyle = coastalWash;
-    ctx.fillRect(x, y, width, height);
-
-    // Islands and coastal bathymetry contours
-    this._renderIslands(ctx);
-
-    // Dashed navigation routes connecting islands and forge stations
-    this._renderNavigationRoutes(ctx);
-
-    // Warm atmospheric forge glow anchored near the bellows & hearths
-    const glowAlpha = 0.09 + this.temperature.normalized * 0.15;
+    const glowAlpha = 0.08 + this.temperature.normalized * 0.16;
     const forgeWash = ctx.createRadialGradient(BELLOWS_POS.x, BELLOWS_POS.y, 40, BELLOWS_POS.x, BELLOWS_POS.y, 500);
     forgeWash.addColorStop(0, `rgba(242, 139, 48, ${glowAlpha.toFixed(3)})`);
     forgeWash.addColorStop(1, 'rgba(242, 139, 48, 0)');
     ctx.fillStyle = forgeWash;
     ctx.fillRect(x, y, width, height);
 
-    // Subtle storm cloud vignette when declination storm active
     if (this.environment.declinationStorm.active) {
       const stormAlpha = 0.1 + this.environment.declinationStorm.intensity * 0.12;
       ctx.fillStyle = `rgba(12, 34, 54, ${stormAlpha.toFixed(3)})`;
       ctx.fillRect(x, y, width, height);
     }
-
-    // Aged parchment edge vignette
-    const edgeGrad = ctx.createRadialGradient(cx, cy + 80, width * 0.32, cx, cy + 80, width * 0.68);
-    edgeGrad.addColorStop(0, 'rgba(37, 25, 15, 0)');
-    edgeGrad.addColorStop(1, 'rgba(37, 25, 15, 0.32)');
-    ctx.fillStyle = edgeGrad;
-    ctx.fillRect(x, y, width, height);
-
-    // Compass rose watermark halo beneath central mechanism
-    ctx.strokeStyle = 'rgba(139, 96, 28, 0.16)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 146, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Scale bar in bottom-left of chart
-    this._renderScaleBar(ctx, x + 26, y + height - 28);
-
     ctx.restore();
+  }
 
-    // Outer brass chart border + inner hairline ink frame
-    ctx.strokeStyle = '#d4a145';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(x, y, width, height, 10);
-    ctx.stroke();
+  _renderCriticalEdgeGlow(ctx) {
+    if (this.state !== GAME_STATES.PLAYING) return;
+    const hasCritical = this.temperature.hearths.some((h) => h.getStatus() === 'critical');
+    if (!hasCritical) return;
 
-    ctx.strokeStyle = 'rgba(78, 56, 36, 0.58)';
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    ctx.roundRect(x + 8, y + 8, width - 16, height - 16, 6);
-    ctx.stroke();
-
-    // Brass chart degree ticks along top & bottom borders
-    ctx.strokeStyle = 'rgba(78, 56, 36, 0.42)';
-    ctx.lineWidth = 1;
-    for (let tx = x + 32; tx <= x + width - 32; tx += 32) {
-      const tall = (tx - x) % 128 === 0 ? 7 : 4;
-      ctx.beginPath();
-      ctx.moveTo(tx, y + 8);
-      ctx.lineTo(tx, y + 8 + tall);
-      ctx.moveTo(tx, y + height - 8);
-      ctx.lineTo(tx, y + height - 8 - tall);
-      ctx.stroke();
-    }
+    const pulse = 0.12 + (0.5 + 0.5 * Math.sin(this.elapsedTime * 6)) * 0.14;
+    ctx.save();
+    const grad = ctx.createRadialGradient(
+      LOGICAL_WIDTH * 0.5,
+      LOGICAL_HEIGHT * 0.5,
+      LOGICAL_WIDTH * 0.34,
+      LOGICAL_WIDTH * 0.5,
+      LOGICAL_HEIGHT * 0.5,
+      LOGICAL_WIDTH * 0.62
+    );
+    grad.addColorStop(0, 'rgba(217, 78, 31, 0)');
+    grad.addColorStop(1, `rgba(217, 62, 24, ${pulse.toFixed(3)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    ctx.restore();
   }
 
   _renderIslands(ctx) {
@@ -1054,12 +1130,17 @@ export class Game {
     }
     ctx.setLineDash([]);
 
-    // Small route waypoint markers
+    // Small route waypoint markers (uses SVG nav-marker when loaded)
+    const markerImg = this.assets.get('navMarker');
     for (const isl of ISLANDS) {
-      ctx.fillStyle = '#9b3c1b';
-      ctx.beginPath();
-      ctx.arc(isl.x, isl.y, 3, 0, Math.PI * 2);
-      ctx.fill();
+      if (markerImg) {
+        ctx.drawImage(markerImg, isl.x - 9, isl.y - 9, 18, 18);
+      } else {
+        ctx.fillStyle = '#9b3c1b';
+        ctx.beginPath();
+        ctx.arc(isl.x, isl.y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   }
@@ -1309,11 +1390,21 @@ export class Game {
     // Decorative rivets on outer bezel
     for (let i = 0; i < 8; i += 1) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-      ctx.fillStyle = '#fff0c2';
-      ctx.beginPath();
-      ctx.arc(Math.cos(a) * (radius + 5), Math.sin(a) * (radius + 5), 2, 0, Math.PI * 2);
-      ctx.fill();
+      drawBrassRivet(ctx, Math.cos(a) * (radius + 5), Math.sin(a) * (radius + 5), 2.3);
     }
+
+    // Subtle domed glass specular sheen
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 2, 0, Math.PI * 2);
+    ctx.clip();
+    const lensGrad = ctx.createLinearGradient(-radius, -radius, radius * 0.4, radius * 0.4);
+    lensGrad.addColorStop(0, 'rgba(255, 248, 224, 0.16)');
+    lensGrad.addColorStop(0.45, 'rgba(255, 248, 224, 0.03)');
+    lensGrad.addColorStop(0.46, 'rgba(255, 248, 224, 0)');
+    ctx.fillStyle = lensGrad;
+    ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+    ctx.restore();
 
     // Small live bearing readout chip directly below bezel
     const headingDeg = Math.round(((angle * 180) / Math.PI + 450) % 360)
@@ -1483,18 +1574,6 @@ export class Game {
     ctx.arc(cx, cy, 3, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.restore();
-  }
-
-  _renderEmbers(ctx) {
-    const heatScale = 0.4 + this.temperature.normalized * 0.8;
-    ctx.save();
-    for (const e of this.embers) {
-      ctx.fillStyle = `rgba(255, 186, 86, ${(e.alpha * heatScale * 0.72).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
-      ctx.fill();
-    }
     ctx.restore();
   }
 }

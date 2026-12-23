@@ -48,6 +48,8 @@ export class UI {
       hudChartName: requireElement('hud-chart-name'),
       hudState: requireElement('hud-state'),
       hudPhase: requireElement('hud-phase'),
+      hudTimer: requireElement('hud-timer'),
+      hudScore: requireElement('hud-score'),
       hudTemp: requireElement('hud-temp'),
       hudTempBar: requireElement('hud-temp-bar'),
       hudTempBarWrap: requireElement('hud-temp-bar-wrap'),
@@ -330,6 +332,14 @@ export class UI {
     const isExpansion = phase === 'expansion';
     this.elements.hudPhase.textContent = isExpansion ? 'Expansion' : 'Contraction';
     this.elements.hudPhase.classList.toggle('is-contraction', !isExpansion);
+  }
+
+  updateSessionMetrics(elapsedSeconds = 0, score = 0) {
+    const total = Math.max(0, Math.floor(elapsedSeconds));
+    const mins = String(Math.floor(total / 60)).padStart(2, '0');
+    const secs = String(total % 60).padStart(2, '0');
+    this.elements.hudTimer.textContent = `${mins}:${secs}`;
+    this.elements.hudScore.textContent = String(Math.max(0, Math.floor(score)));
   }
 
   updateTemperature(percentValue) {

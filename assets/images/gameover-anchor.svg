@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <radialGradient id="ember" cx="50%" cy="55%" r="48%">
+      <stop offset="0%" stop-color="#d94e1f" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#05121d" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="60" cy="60" r="54" fill="url(#ember)"/>
+  <circle cx="60" cy="60" r="44" fill="#0b1d2c" stroke="#a66332" stroke-width="4"/>
+  <circle cx="60" cy="60" r="37" fill="none" stroke="rgba(242,139,48,0.42)" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <g fill="none" stroke="#d4a145" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="60" cy="30" r="7"/>
+    <line x1="60" y1="37" x2="60" y2="86"/>
+    <line x1="42" y1="48" x2="78" y2="48"/>
+    <path d="M32 68 Q34 90 60 90 Q86 90 88 68"/>
+  </g>
+  <polygon points="32,68 25,74 37,76" fill="#f28b30"/>
+  <polygon points="88,68 95,74 83,76" fill="#f28b30"/>
+</svg>

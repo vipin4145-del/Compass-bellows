@@ -8,6 +8,8 @@
  * - Backward-compatible TemperatureSystem API for Phase 1 consumers
  */
 
+import { drawBrassRivet, drawWarningTriangle } from './effects.js';
+
 export class Hearth {
   constructor(config = {}, index = 0) {
     this.id = config.id ?? `hearth-${index + 1}`;
@@ -166,7 +168,7 @@ export class Hearth {
     ctx.fill();
     ctx.stroke();
 
-    // Copper reinforcement strap & rivets
+    // Copper reinforcement strap & specular brass rivets
     ctx.strokeStyle = 'rgba(212, 161, 69, 0.72)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -174,10 +176,16 @@ export class Hearth {
     ctx.lineTo(46, -16);
     ctx.stroke();
     for (const rx of [-36, -18, 0, 18, 36]) {
+      drawBrassRivet(ctx, rx, -16, 2.3);
+    }
+
+    // Subtle hot metal inner-arch glow rim when hearth is fired
+    if (ratio > 0.35) {
+      ctx.strokeStyle = `rgba(255, 160, 62, ${((ratio - 0.35) * 0.55).toFixed(3)})`;
+      ctx.lineWidth = 4.2;
       ctx.beginPath();
-      ctx.arc(rx, -16, 2.2, 0, Math.PI * 2);
-      ctx.fillStyle = '#f5d178';
-      ctx.fill();
+      ctx.arc(0, 4, 32, Math.PI, 0, false);
+      ctx.stroke();
     }
 
     // Furnace firebox archway
@@ -245,6 +253,13 @@ export class Hearth {
 
     // Warning indicator beacon atop chimney
     this._renderBeacon(ctx, 0, -76, status);
+
+    // Triangular warning sigil beside furnace when critical
+    if (status === 'critical') {
+      const sigilPulse = 0.5 + 0.5 * Math.sin(this.time * 9);
+      const sigilX = x < 640 ? 48 : -48;
+      drawWarningTriangle(ctx, sigilX, -52, 12, sigilPulse);
+    }
 
     // Station nameplate beneath pedestal
     ctx.fillStyle = 'rgba(9, 24, 38, 0.88)';

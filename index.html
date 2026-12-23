@@ -50,6 +50,14 @@
               <span class="hud-label">Phase</span>
               <span id="hud-phase" class="hud-value hud-phase">Expansion</span>
             </div>
+            <div class="hud-badge hud-badge-wide">
+              <span class="hud-label">Time</span>
+              <span id="hud-timer" class="hud-value">00:00</span>
+            </div>
+            <div class="hud-badge hud-badge-wide">
+              <span class="hud-label">Score</span>
+              <span id="hud-score" class="hud-value">0</span>
+            </div>
           </div>
 
           <div class="hud-group hud-right">
@@ -355,7 +363,8 @@
 
           <!-- Level Completed -->
           <section id="screen-level-completed" class="overlay-screen" hidden aria-labelledby="level-complete-title">
-            <div class="panel">
+            <div class="panel panel-seal">
+              <img class="modal-emblem" src="./assets/images/victory-seal.svg" alt="" width="96" height="96">
               <p class="eyebrow">Chart Recorded</p>
               <h2 id="level-complete-title" class="panel-title">Level Completed</h2>
               <p id="level-complete-text" class="panel-text">This leg of the voyage is complete.</p>
@@ -369,7 +378,8 @@
 
           <!-- Game Over -->
           <section id="screen-game-over" class="overlay-screen" hidden aria-labelledby="game-over-title">
-            <div class="panel">
+            <div class="panel panel-seal">
+              <img class="modal-emblem" src="./assets/images/gameover-anchor.svg" alt="" width="96" height="96">
               <p class="eyebrow eyebrow-forge">Forge Extinguished</p>
               <h2 id="game-over-title" class="panel-title">Game Over</h2>
               <p id="game-over-text" class="panel-text">The voyage ended before the chart was sealed.</p>
