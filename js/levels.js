@@ -1,17 +1,21 @@
 /**
  * Level environment configurations and progression manager.
  *
- * Phase 2 provides declarative environment parameters and linked-hearth layouts
- * for all 4 planned charts (increasing in complexity) without implementing
- * Phase 3 win/loss gameplay loops.
+ * Phase 3 updates the 4 chart cards with official names, descriptions,
+ * difficulties, and localStorage-backed unlock progression. Full level
+ * win/loss gameplay remains reserved for later phases.
  */
+
+const PROGRESS_STORAGE_KEY = 'compass_bellows_progress';
 
 export const TOTAL_LEVELS = 4;
 
 export const LEVEL_MANIFEST = Object.freeze([
   Object.freeze({
     id: 1,
-    name: 'Chart I: Lantern Shoals',
+    name: 'Calm Waters',
+    difficulty: 'Easy',
+    description: 'Gentle trade winds and twin linked hearths. Learn to aim the azimuth compass and balance steady forge heat.',
     subtitle: 'Calm trade winds · Twin linked hearths',
     implemented: false,
     environment: Object.freeze({
@@ -19,7 +23,7 @@ export const LEVEL_MANIFEST = Object.freeze([
       expansionDuration: 10,
       contractionDuration: 8,
       windIntensity: 0.18,
-      windDirection: 0.42, // radians
+      windDirection: 0.42,
       declinationStorm: Object.freeze({
         active: false,
         intensity: 0.0,
@@ -58,7 +62,9 @@ export const LEVEL_MANIFEST = Object.freeze([
   }),
   Object.freeze({
     id: 2,
-    name: 'Chart II: Copper Strait',
+    name: 'Split Currents',
+    difficulty: 'Medium',
+    description: 'Shifting coastal gusts cool each furnace at different speeds. Keep both chambers steady through uneven tides.',
     subtitle: 'Shifting gusts · Asymmetric cooling',
     implemented: false,
     environment: Object.freeze({
@@ -105,7 +111,9 @@ export const LEVEL_MANIFEST = Object.freeze([
   }),
   Object.freeze({
     id: 3,
-    name: 'Chart III: Ember Archipelago',
+    name: 'Declination Storm',
+    difficulty: 'Hard',
+    description: 'Squalls deflect the brass compass needle while three linked hearths demand rapid, precise bellows bursts.',
     subtitle: 'Strong crosswinds · Three linked hearths',
     implemented: false,
     environment: Object.freeze({
@@ -165,7 +173,9 @@ export const LEVEL_MANIFEST = Object.freeze([
   }),
   Object.freeze({
     id: 4,
-    name: 'Chart IV: Declination Reef',
+    name: 'Master Cartographer',
+    difficulty: 'Expert',
+    description: 'Command four ancient forge hearths through fierce magnetic storms and punishing contraction sweeps.',
     subtitle: 'Storm front · Four linked hearths',
     implemented: false,
     environment: Object.freeze({
@@ -245,6 +255,35 @@ export class LevelManager {
     }
     this.manifest = manifest;
     this.currentIndex = 0;
+    this.unlockedLevel = this._readUnlockedLevel();
+  }
+
+  _readUnlockedLevel() {
+    try {
+      const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+      if (!raw) {
+        return 1;
+      }
+      const parsed = JSON.parse(raw);
+      const level = Number(parsed.unlockedLevel);
+      if (Number.isInteger(level) && level >= 1 && level <= this.manifest.length) {
+        return level;
+      }
+      return 1;
+    } catch {
+      return 1;
+    }
+  }
+
+  _saveProgress() {
+    try {
+      window.localStorage.setItem(
+        PROGRESS_STORAGE_KEY,
+        JSON.stringify({ unlockedLevel: this.unlockedLevel })
+      );
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   get totalLevels() {
@@ -253,6 +292,10 @@ export class LevelManager {
 
   get currentLevelNumber() {
     return this.currentIndex + 1;
+  }
+
+  getManifest() {
+    return this.manifest;
   }
 
   getCurrentLevel() {
@@ -265,6 +308,30 @@ export class LevelManager {
 
   getCurrentHearths() {
     return this.getCurrentLevel().hearths;
+  }
+
+  isUnlocked(levelNumber) {
+    return Number.isInteger(levelNumber) && levelNumber >= 1 && levelNumber <= this.unlockedLevel;
+  }
+
+  unlockUpTo(levelNumber) {
+    const clamped = Math.max(1, Math.min(this.manifest.length, Math.floor(levelNumber)));
+    if (clamped > this.unlockedLevel) {
+      this.unlockedLevel = clamped;
+      this._saveProgress();
+    }
+    return this.unlockedLevel;
+  }
+
+  unlockNextAfterCurrent() {
+    return this.unlockUpTo(this.currentLevelNumber + 1);
+  }
+
+  resetProgress() {
+    this.unlockedLevel = 1;
+    this.currentIndex = 0;
+    this._saveProgress();
+    return this.getCurrentLevel();
   }
 
   setLevel(levelNumber) {

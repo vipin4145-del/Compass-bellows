@@ -15,6 +15,7 @@ import { AudioManager } from './audio.js';
 import { Bellows } from './bellows.js';
 import { LevelManager } from './levels.js';
 import { Player } from './player.js';
+import { SettingsManager } from './settings.js';
 import { TemperatureSystem } from './temperature.js';
 import { UI } from './ui.js';
 
@@ -185,14 +186,29 @@ export class Game {
     this.embers = this._createEmbers(26);
 
     this.audio = new AudioManager();
+    this.settings = new SettingsManager();
+    this.audio.applySettings(this.settings.get());
     this.levels = new LevelManager();
     this.player = new Player(COMPASS_POS.x + 150, COMPASS_POS.y + 42);
     this.bellows = new Bellows({ x: BELLOWS_POS.x, y: BELLOWS_POS.y });
     this.temperature = new TemperatureSystem({ hearths: this.levels.getCurrentHearths() });
     this._applyLevelEnvironment();
+    this._loadingTimer = null;
 
     this.ui = new UI({
-      onStart: () => this.startGame(),
+      onStartLevel: (levelId) => this.startLevelWithTransition(levelId),
+      onOpenLevelSelect: () => this.openLevelSelect(),
+      onOpenSubScreen: (name) => this.openSubScreen(name),
+      onCloseSubScreen: () => this.closeSubScreen(),
+      onConfirmExit: () => this.confirmExit(),
+      onLockedLevelClick: () => this.audio.playLockedBump(),
+      onToggleMusic: () => this.toggleMusicSetting(),
+      onToggleSfx: () => this.toggleSfxSetting(),
+      onVolumeChange: (val) => this.setMasterVolume(val),
+      onToggleAnimations: () => this.toggleAnimationsSetting(),
+      onResetProgress: () => this.resetSavedProgress(),
+      onHover: () => this.audio.playUiHover(),
+      onClickSfx: () => this.audio.playUiClick(),
       onResume: () => this.resumeGame(),
       onTogglePause: () => this.togglePause(),
       onRestart: () => this.restartLevel(),
@@ -201,6 +217,8 @@ export class Game {
       onToggleMute: () => this.toggleMute(),
     });
 
+    this.ui.syncSettings(this.settings.get());
+    this.ui.renderLevelSelect(this.levels.getManifest(), this.levels.unlockedLevel);
     this.ui.updateMute(this.audio.isMuted());
     this.ui.syncState(this.state, {
       levelNumber: this.levels.currentLevelNumber,
@@ -361,6 +379,13 @@ export class Game {
       return;
     }
 
+    if (code === 'Escape') {
+      if (this.state === GAME_STATES.MAIN_MENU && this.ui.activeSubScreen && this.ui.activeSubScreen !== 'loading') {
+        this.closeSubScreen();
+        return;
+      }
+    }
+
     if (code === 'KeyP' || code === 'Escape') {
       if (this.state === GAME_STATES.PLAYING || this.state === GAME_STATES.PAUSED) {
         this.togglePause();
@@ -368,8 +393,8 @@ export class Game {
       return;
     }
 
-    if (code === 'Enter' && this.state === GAME_STATES.MAIN_MENU) {
-      this.startGame();
+    if (code === 'Enter' && this.state === GAME_STATES.MAIN_MENU && !this.ui.activeSubScreen) {
+      this.startLevelWithTransition(1);
       return;
     }
 
@@ -422,6 +447,11 @@ export class Game {
       this._clearInputs();
     }
 
+    if (nextState === GAME_STATES.LEVEL_COMPLETED) {
+      this.levels.unlockNextAfterCurrent();
+      this.ui.renderLevelSelect(this.levels.getManifest(), this.levels.unlockedLevel);
+    }
+
     this.ui.syncState(this.state, {
       levelNumber: this.levels.currentLevelNumber,
       totalLevels: this.levels.totalLevels,
@@ -430,6 +460,91 @@ export class Game {
     });
     this.audio.playStateChange();
     return true;
+  }
+
+  openSubScreen(name) {
+    this.audio.unlock();
+    this.audio.playUiClick();
+    this.ui.showSubScreen(name);
+  }
+
+  openLevelSelect() {
+    this.audio.unlock();
+    this.audio.playUiClick();
+    this.ui.renderLevelSelect(this.levels.getManifest(), this.levels.unlockedLevel);
+    this.ui.showSubScreen('level_select');
+  }
+
+  closeSubScreen() {
+    this.audio.playUiClick();
+    this.ui.closeSubScreen();
+  }
+
+  confirmExit() {
+    this.audio.playUiClick();
+    this.ui.showSubScreen('farewell');
+  }
+
+  toggleMusicSetting() {
+    this.audio.unlock();
+    const next = this.settings.update({ musicEnabled: !this.settings.get().musicEnabled });
+    this.audio.applySettings(next);
+    this.ui.syncSettings(next);
+    this.audio.playUiClick();
+  }
+
+  toggleSfxSetting() {
+    this.audio.unlock();
+    const next = this.settings.update({ sfxEnabled: !this.settings.get().sfxEnabled });
+    this.audio.applySettings(next);
+    this.ui.syncSettings(next);
+    if (next.sfxEnabled) {
+      this.audio.playUiClick();
+    }
+  }
+
+  setMasterVolume(volume) {
+    this.audio.unlock();
+    const next = this.settings.update({ masterVolume: volume });
+    this.audio.applySettings(next);
+    this.ui.syncSettings(next);
+  }
+
+  toggleAnimationsSetting() {
+    const next = this.settings.update({ reducedAnimations: !this.settings.get().reducedAnimations });
+    this.ui.syncSettings(next);
+    this.audio.playUiClick();
+  }
+
+  resetSavedProgress() {
+    this.levels.resetProgress();
+    this.ui.renderLevelSelect(this.levels.getManifest(), this.levels.unlockedLevel);
+    this.audio.playUiClick();
+  }
+
+  startLevelWithTransition(levelId = 1) {
+    if (!this.levels.isUnlocked(levelId)) {
+      this.audio.playLockedBump();
+      return;
+    }
+    this.audio.unlock();
+    this.audio.playUiClick();
+
+    if (this._loadingTimer !== null) {
+      window.clearTimeout(this._loadingTimer);
+      this._loadingTimer = null;
+    }
+
+    const level = this.levels.setLevel(levelId);
+    this.resetSessionEntities();
+    this.ui.showLoading(level);
+
+    const delay = this.settings.get().reducedAnimations ? 120 : 650;
+    this._loadingTimer = window.setTimeout(() => {
+      this._loadingTimer = null;
+      this.setState(GAME_STATES.PLAYING);
+      this.canvas.focus({ preventScroll: true });
+    }, delay);
   }
 
   resetSessionEntities() {
@@ -542,6 +657,10 @@ export class Game {
   }
 
   destroy() {
+    if (this._loadingTimer !== null) {
+      window.clearTimeout(this._loadingTimer);
+      this._loadingTimer = null;
+    }
     this.stop();
     this._detachListeners();
     this.ui.destroy();
@@ -616,8 +735,10 @@ export class Game {
       : 0;
 
     if (this.state === GAME_STATES.MAIN_MENU) {
-      // Gentle living sweep on the title screen
-      compass.targetAngle = Math.sin(this.elapsedTime * 0.55) * 0.9 - Math.PI * 0.25 + stormDrift;
+      // Gently sway compass on the main menu (calmer when reduced animations enabled)
+      const swayRate = this.settings.get().reducedAnimations ? 0.16 : 0.55;
+      const swayAmp = this.settings.get().reducedAnimations ? 0.15 : 0.9;
+      compass.targetAngle = Math.sin(this.elapsedTime * swayRate) * swayAmp - Math.PI * 0.25 + stormDrift;
     } else if (player.movedByKeys) {
       compass.targetAngle = Math.atan2(player.y - COMPASS_POS.y, player.x - COMPASS_POS.x) + stormDrift;
     } else if (input.pointer.active) {
@@ -639,10 +760,11 @@ export class Game {
   }
 
   _updateEmbers(dt) {
+    const motionScale = this.settings.get().reducedAnimations ? 0.22 : 1.0;
     const windPush = Math.cos(this.environment.windDirection) * this.environment.windIntensity * 45;
     for (const e of this.embers) {
-      e.y -= e.speedY * dt;
-      e.x += (Math.sin(this.elapsedTime * 2 + e.driftPhase) * 14 + windPush) * dt;
+      e.y -= e.speedY * motionScale * dt;
+      e.x += (Math.sin(this.elapsedTime * 2 + e.driftPhase) * 14 + windPush) * motionScale * dt;
       if (e.y < 60) {
         e.y = LOGICAL_HEIGHT - 36;
         e.x = 80 + Math.random() * (LOGICAL_WIDTH - 160);

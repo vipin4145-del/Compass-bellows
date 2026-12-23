@@ -30,7 +30,7 @@
               <span id="hud-level" class="hud-value">1 / 4</span>
             </div>
             <div class="hud-badge hud-badge-wide">
-              <span id="hud-chart-name" class="hud-value hud-chart-name">Lantern Shoals</span>
+              <span id="hud-chart-name" class="hud-value hud-chart-name">Calm Waters</span>
             </div>
             <div class="hud-badge">
               <span class="hud-label">State</span>
@@ -65,25 +65,277 @@
         <!-- UI State Overlays -->
         <div id="ui-layer" class="ui-layer">
           <!-- Main Menu -->
-          <section id="screen-main-menu" class="overlay-screen" aria-labelledby="menu-title">
-            <div class="panel panel-menu">
-              <div class="compass-crest" aria-hidden="true">
-                <span class="crest-ring"></span>
-                <span class="crest-star"></span>
-                <span class="crest-core"></span>
+          <section id="screen-main-menu" class="overlay-screen menu-screen" aria-labelledby="menu-title">
+            <div class="menu-layout">
+              <div class="menu-hero">
+                <div class="menu-hero-row">
+                  <div class="menu-crest-wrap" aria-hidden="true">
+                    <svg class="menu-crest-svg" viewBox="0 0 96 96" role="presentation">
+                      <circle cx="48" cy="48" r="43" fill="#091d2e" stroke="#d4a145" stroke-width="3"/>
+                      <circle cx="48" cy="48" r="36" fill="none" stroke="rgba(245,209,120,0.45)" stroke-width="1.2" stroke-dasharray="4 4"/>
+                      <g class="menu-crest-star">
+                        <polygon points="48,10 55,41 86,48 55,55 48,86 41,55 10,48 41,41" fill="#d4a145" opacity="0.88"/>
+                        <polygon points="48,18 52,44 78,48 52,52 48,78 44,52 18,48 44,44" fill="#f28b30"/>
+                      </g>
+                      <circle cx="48" cy="48" r="6" fill="#fff0c2" stroke="#6b4512" stroke-width="2"/>
+                    </svg>
+                  </div>
+                  <div class="menu-title-stack">
+                    <p class="eyebrow">Nautical Cartographer Arcade</p>
+                    <h1 id="menu-title" class="game-title">Compass Bellows</h1>
+                    <p class="subtitle">Chart steady heat across linked forge hearths on the high seas.</p>
+                  </div>
+                </div>
               </div>
-              <p class="eyebrow">Nautical Cartographer Arcade</p>
-              <h1 id="menu-title" class="game-title">Compass Bellows</h1>
-              <p class="subtitle">
-                Steer the brass compass, stoke the forge bellows, and chart steady heat across the high seas.
+
+              <nav class="menu-dock" aria-label="Main Menu">
+                <div class="menu-btn-grid">
+                  <button id="btn-play" class="btn btn-menu btn-primary" type="button">Play Game</button>
+                  <button id="btn-level-select" class="btn btn-menu btn-secondary" type="button">Level Select</button>
+                  <button id="btn-how-to-play" class="btn btn-menu btn-secondary" type="button">How to Play</button>
+                  <button id="btn-settings" class="btn btn-menu btn-secondary" type="button">Settings</button>
+                  <button id="btn-credits" class="btn btn-menu btn-secondary" type="button">Credits</button>
+                  <button id="btn-exit-game" class="btn btn-menu btn-ghost" type="button">Exit Game</button>
+                </div>
+              </nav>
+
+              <p class="controls-hint menu-hint">
+                <kbd>WASD</kbd> / <kbd>Arrows</kbd> Aim &middot; <kbd>Space</kbd> / Click Pump Bellows &middot; <kbd>P</kbd> Pause &middot; <kbd>M</kbd> Mute
+              </p>
+            </div>
+          </section>
+
+          <!-- Loading Transition -->
+          <section id="screen-loading" class="overlay-screen loading-screen" hidden aria-live="polite" aria-label="Loading level">
+            <div class="panel panel-loading">
+              <div class="loading-spinner" aria-hidden="true">
+                <svg viewBox="0 0 80 80">
+                  <circle cx="40" cy="40" r="34" fill="none" stroke="rgba(245,209,120,0.35)" stroke-width="3"/>
+                  <polygon points="40,8 46,34 72,40 46,46 40,72 34,46 8,40 34,34" fill="#f5d178"/>
+                  <circle cx="40" cy="40" r="5" fill="#f28b30"/>
+                </svg>
+              </div>
+              <p class="eyebrow">Charting Course</p>
+              <h2 id="loading-title" class="panel-title">Calm Waters</h2>
+              <p id="loading-subtitle" class="panel-text">Preparing compass bearings and forge hearths...</p>
+              <div class="loading-bar-track">
+                <div id="loading-bar-fill" class="loading-bar-fill"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Level Select -->
+          <section id="screen-level-select" class="overlay-screen" hidden aria-labelledby="level-select-title">
+            <div class="panel panel-wide">
+              <div class="panel-header">
+                <p class="eyebrow">Voyage Log</p>
+                <h2 id="level-select-title" class="panel-title">Level Select</h2>
+                <p class="panel-text panel-text-compact">Select an unlocked chart to begin. Complete each chart to unlock the next leg.</p>
+              </div>
+
+              <div id="level-cards-grid" class="level-grid" role="list"></div>
+
+              <div class="panel-footer">
+                <button id="btn-levels-back" class="btn btn-ghost" type="button">Back to Menu</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- How to Play -->
+          <section id="screen-how-to-play" class="overlay-screen" hidden aria-labelledby="how-title">
+            <div class="panel panel-wide">
+              <div class="panel-header">
+                <p class="eyebrow">Field Guide</p>
+                <h2 id="how-title" class="panel-title">How to Play</h2>
+              </div>
+
+              <div class="guide-grid">
+                <article class="guide-card">
+                  <div class="guide-icon" aria-hidden="true">
+                    <svg viewBox="0 0 64 64">
+                      <rect x="10" y="18" width="44" height="28" rx="6" fill="#6f3e1b" stroke="#d4a145" stroke-width="2.5"/>
+                      <line x1="12" y1="27" x2="52" y2="27" stroke="#331c0b" stroke-width="2"/>
+                      <line x1="12" y1="37" x2="52" y2="37" stroke="#331c0b" stroke-width="2"/>
+                      <circle cx="32" cy="32" r="7" fill="#0b2236" stroke="#f5d178" stroke-width="2"/>
+                      <path d="M54 32 L62 27 M54 32 L62 37" stroke="#ff9c2a" stroke-width="2.5" stroke-linecap="round"/>
+                    </svg>
+                  </div>
+                  <h3>1. Operate the Bellows</h3>
+                  <p>Aim the brass compass using your mouse or <kbd>WASD</kbd> / Arrows, then press <kbd>Space</kbd> or click to compress the bellows and drive air down the copper ducts.</p>
+                </article>
+
+                <article class="guide-card">
+                  <div class="guide-icon" aria-hidden="true">
+                    <svg viewBox="0 0 64 64">
+                      <path d="M16 50 L16 28 Q16 14 32 14 Q48 14 48 28 L48 50 Z" fill="#3a2c24" stroke="#d4a145" stroke-width="2.5"/>
+                      <path d="M23 48 Q22 33 32 24 Q42 33 41 48 Z" fill="#f28b30"/>
+                      <path d="M27 48 Q27 38 32 32 Q37 38 37 48 Z" fill="#ffe89c"/>
+                    </svg>
+                  </div>
+                  <h3>2. Increase Forge Heat</h3>
+                  <p>The hearth aligned with your compass needle receives the strongest draft, while linked hearths share gentler back-pressure so every pump counts.</p>
+                </article>
+
+                <article class="guide-card">
+                  <div class="guide-icon" aria-hidden="true">
+                    <svg viewBox="0 0 64 64">
+                      <rect x="24" y="8" width="16" height="44" rx="8" fill="#0a1f31" stroke="#d4a145" stroke-width="2.5"/>
+                      <rect x="28" y="21" width="8" height="16" fill="rgba(88,201,139,0.55)"/>
+                      <line x1="20" y1="21" x2="44" y2="21" stroke="#7de2a3" stroke-width="2"/>
+                      <line x1="20" y1="37" x2="44" y2="37" stroke="#7de2a3" stroke-width="2"/>
+                      <circle cx="32" cy="52" r="7" fill="#f2a93b" stroke="#d4a145" stroke-width="2"/>
+                    </svg>
+                  </div>
+                  <h3>3. Hold Safe Temperatures</h3>
+                  <p>Keep each furnace gauge inside its green safe-zone brackets. Watch the beacon lamps above every chimney for cold, warm, or critical warnings.</p>
+                </article>
+
+                <article class="guide-card">
+                  <div class="guide-icon" aria-hidden="true">
+                    <svg viewBox="0 0 64 64">
+                      <circle cx="32" cy="32" r="22" fill="#0b2236" stroke="#d4a145" stroke-width="2.5"/>
+                      <polygon points="32,12 37,32 32,37 27,32" fill="#f28b30"/>
+                      <polygon points="32,52 37,32 32,27 27,32" fill="#efe0bd"/>
+                      <path d="M12 22 Q20 14 28 18" fill="none" stroke="#7cc4e8" stroke-width="2.2" stroke-linecap="round"/>
+                    </svg>
+                  </div>
+                  <h3>4. Watch Wind &amp; Phases</h3>
+                  <p>Colder ambient seas, strong winds, and <strong>Contraction</strong> phases cool furnaces faster. During storms, magnetic declination nudges your needle off course.</p>
+                </article>
+
+                <article class="guide-card guide-card-span">
+                  <h3>5. Complete a Chart</h3>
+                  <p>Maintain steady temperatures across all linked forge stations until the voyage objective is sealed. Completing a chart unlocks the next sea route in <strong>Level Select</strong>.</p>
+                </article>
+              </div>
+
+              <div class="panel-footer">
+                <button id="btn-how-back" class="btn btn-ghost" type="button">Back to Menu</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Settings -->
+          <section id="screen-settings" class="overlay-screen" hidden aria-labelledby="settings-title">
+            <div class="panel panel-medium">
+              <div class="panel-header">
+                <p class="eyebrow">Shipwright Options</p>
+                <h2 id="settings-title" class="panel-title">Settings</h2>
+              </div>
+
+              <div class="settings-list">
+                <div class="setting-row">
+                  <div class="setting-meta">
+                    <span class="setting-label">Ambient Music</span>
+                    <span class="setting-desc">Soft nautical harmonic drone bed</span>
+                  </div>
+                  <button id="btn-toggle-music" class="toggle-btn" type="button" aria-pressed="true">On</button>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-meta">
+                    <span class="setting-label">Sound Effects</span>
+                    <span class="setting-desc">Menu clicks, bellows air, and alerts</span>
+                  </div>
+                  <button id="btn-toggle-sfx" class="toggle-btn" type="button" aria-pressed="true">On</button>
+                </div>
+
+                <div class="setting-row setting-row-volume">
+                  <div class="setting-meta">
+                    <label for="slider-volume" class="setting-label">Master Volume</label>
+                    <span id="volume-readout" class="setting-desc">70%</span>
+                  </div>
+                  <input id="slider-volume" class="volume-slider" type="range" min="0" max="100" step="1" value="70">
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-meta">
+                    <span class="setting-label">Animations</span>
+                    <span class="setting-desc">Control wave motion, particles &amp; transitions</span>
+                  </div>
+                  <button id="btn-toggle-animations" class="toggle-btn" type="button" aria-pressed="true">Full</button>
+                </div>
+
+                <div class="setting-row setting-row-danger">
+                  <div class="setting-meta">
+                    <span class="setting-label">Saved Progress</span>
+                    <span id="reset-status" class="setting-desc">Reset unlocked charts back to Level 1</span>
+                  </div>
+                  <button id="btn-reset-progress" class="btn-inline-danger" type="button">Reset Progress</button>
+                </div>
+
+                <div id="reset-confirm-box" class="confirm-box" hidden>
+                  <p>Clear all unlocked level progress? Only <strong>Calm Waters</strong> will remain unlocked.</p>
+                  <div class="btn-group">
+                    <button id="btn-reset-confirm" class="btn btn-sm btn-danger" type="button">Confirm Reset</button>
+                    <button id="btn-reset-cancel" class="btn btn-sm btn-ghost" type="button">Cancel</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel-footer">
+                <button id="btn-settings-back" class="btn btn-primary" type="button">Save &amp; Return</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Credits -->
+          <section id="screen-credits" class="overlay-screen" hidden aria-labelledby="credits-title">
+            <div class="panel panel-medium">
+              <div class="panel-header">
+                <p class="eyebrow">Ship's Ledger</p>
+                <h2 id="credits-title" class="panel-title">Compass Bellows</h2>
+              </div>
+
+              <div class="credits-block">
+                <div class="credit-group">
+                  <span class="credit-role">Game Development</span>
+                  <span class="credit-value">Compass Bellows Project Team</span>
+                </div>
+                <div class="credit-group">
+                  <span class="credit-role">Design &amp; Direction</span>
+                  <span class="credit-value">Nautical Cartographer Arcade Concept</span>
+                </div>
+                <div class="credit-group">
+                  <span class="credit-role">Technology Used</span>
+                  <span class="credit-value">HTML5 Canvas &middot; CSS3 &middot; ES6 JavaScript &middot; Web Audio API &middot; SVG</span>
+                </div>
+                <div class="credit-group">
+                  <span class="credit-role">Special Thanks</span>
+                  <span class="credit-value">To every player, playtester, and open web standards contributor who helped chart these waters.</span>
+                </div>
+              </div>
+
+              <div class="panel-footer">
+                <button id="btn-credits-back" class="btn btn-ghost" type="button">Back to Menu</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Exit Confirmation -->
+          <section id="screen-exit" class="overlay-screen" hidden aria-labelledby="exit-title">
+            <div class="panel">
+              <p class="eyebrow eyebrow-forge">Safe Harbor</p>
+              <h2 id="exit-title" class="panel-title">Exit Game?</h2>
+              <p class="panel-text">
+                Web browsers do not allow pages to close their own tabs automatically. You can return to the menu or safely leave the game below.
               </p>
               <div class="btn-group">
-                <button id="btn-play" class="btn btn-primary" type="button">Set Sail</button>
-                <button id="btn-menu-mute" class="btn btn-secondary" type="button" aria-pressed="false">Audio: On</button>
+                <button id="btn-exit-stay" class="btn btn-primary" type="button">Return to Menu</button>
+                <button id="btn-exit-leave" class="btn btn-secondary" type="button">Leave Voyage</button>
               </div>
-              <p class="controls-hint">
-                <kbd>WASD</kbd> / <kbd>Arrows</kbd> Move &middot; <kbd>Space</kbd> / Click Pump Bellows &middot; <kbd>P</kbd> Pause &middot; <kbd>M</kbd> Mute
-              </p>
+            </div>
+          </section>
+
+          <!-- Farewell Screen (safe browser exit state) -->
+          <section id="screen-farewell" class="overlay-screen" hidden aria-labelledby="farewell-title">
+            <div class="panel">
+              <p class="eyebrow">Voyage Logged</p>
+              <h2 id="farewell-title" class="panel-title">Fair Winds, Navigator</h2>
+              <p class="panel-text">Your settings and unlocked charts are saved in this browser. You may safely close this tab at any time.</p>
+              <div class="btn-group">
+                <button id="btn-farewell-return" class="btn btn-primary" type="button">Return to Menu</button>
+              </div>
             </div>
           </section>
 
