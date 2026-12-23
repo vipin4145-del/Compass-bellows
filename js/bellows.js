@@ -8,12 +8,23 @@
  * - Expanding air pulse waves & airflow gust streaks traveling through connected pipes
  */
 
+const DEFAULT_PRESSURE_SETTINGS = Object.freeze({
+  maximumPressure: 100,
+  compressionStrength: 48,
+  airflowStrength: 1,
+  refillSpeed: 5.4,
+  pressureDecayRate: 30,
+});
+
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
 export class Bellows {
   constructor({
     x = 640,
     y = 548,
     cooldown = 0.22,
     heatPerPump = 14,
+    pressureSettings = {},
   } = {}) {
     this.x = x;
     this.y = y;
@@ -27,13 +38,55 @@ export class Bellows {
     // 0 = fully expanded (inhaled), 1 = fully compressed (exhaling/pumping)
     this.compression = 0;
     this.compressionVelocity = 0;
-    this.pressure = 0;
+    this.currentPressure = 0;
+    this.airflowOutput = 0;
+    this._airflowEmissionTimer = 0;
     this.held = false;
     this.hovered = false;
 
     this.pulses = [];
     this.airStreaks = [];
     this.pipePackets = [];
+    this.configurePressure(pressureSettings);
+  }
+
+  configurePressure(settings = {}) {
+    const config = { ...DEFAULT_PRESSURE_SETTINGS, ...settings };
+    for (const key of Object.keys(DEFAULT_PRESSURE_SETTINGS)) {
+      if (!Number.isFinite(config[key]) || config[key] <= 0) {
+        throw new RangeError(`Bellows ${key} must be a finite positive number.`);
+      }
+    }
+
+    this.maximumPressure = config.maximumPressure;
+    this.compressionStrength = config.compressionStrength;
+    this.airflowStrength = config.airflowStrength;
+    this.refillSpeed = config.refillSpeed;
+    this.pressureDecayRate = config.pressureDecayRate;
+    this.currentPressure = clamp(this.currentPressure, 0, this.maximumPressure);
+    this._updateAirflowOutput();
+  }
+
+  get pressure() {
+    return this.currentPressure / this.maximumPressure;
+  }
+
+  get airflowRatio() {
+    return this.airflowStrength > 0
+      ? clamp(this.airflowOutput / this.airflowStrength, 0, 1)
+      : 0;
+  }
+
+  get status() {
+    if (this.held) {
+      return this.pressure >= 0.95 ? 'FULL' : 'COMPRESSING';
+    }
+    return this.currentPressure > 1 ? 'REFILLING' : 'LOW';
+  }
+
+  _updateAirflowOutput() {
+    const releaseFactor = this.held ? 1 : 0.25;
+    this.airflowOutput = clamp(this.pressure * this.airflowStrength * releaseFactor, 0, this.airflowStrength);
   }
 
   setPosition(x, y) {
@@ -53,6 +106,7 @@ export class Bellows {
 
   setHeld(held) {
     this.held = Boolean(held);
+    this._updateAirflowOutput();
   }
 
   /**
@@ -65,9 +119,6 @@ export class Bellows {
     }
 
     this.cooldownTimer = this.cooldownDuration;
-    this.pressure = 1;
-    this.compression = 0.92;
-    this.compressionVelocity = -0.5;
 
     // Radial forge-air pulse around the bellows nozzle
     this.pulses.push({
@@ -78,54 +129,96 @@ export class Bellows {
       alpha: 0.9,
     });
 
-    // Short directional air gusts out both copper manifold nozzles
+    const flowRatio = this.airflowRatio;
+    const streakCount = Math.ceil(flowRatio * 4);
     for (const side of [-1, 1]) {
-      for (let i = 0; i < 4; i += 1) {
+      for (let i = 0; i < streakCount; i += 1) {
         this.airStreaks.push({
           x: this.x + side * 78,
           y: this.y - 6 + (Math.random() - 0.5) * 16,
-          vx: side * (160 + Math.random() * 110),
+          vx: side * (160 + Math.random() * 110) * (0.55 + flowRatio * 0.75),
           vy: -30 + (Math.random() - 0.5) * 40,
           life: 0,
           maxLife: 0.36 + Math.random() * 0.16,
           len: 14 + Math.random() * 14,
+          strength: flowRatio,
         });
       }
     }
 
-    // Animated pressure packets riding along copper conduits to each hearth
-    for (const target of targets) {
-      this.pipePackets.push({
-        startX: this.x + (target.x < this.x ? -82 : 82),
-        startY: this.y - 6,
-        endX: target.x + (target.x < this.x ? 46 : -46),
-        endY: target.y + 18,
-        progress: 0,
-        speed: target.isTargeted ? 2.45 : 1.9,
-        size: target.isTargeted ? 7.5 : 5,
-        strong: Boolean(target.isTargeted),
-      });
-    }
+    this._spawnAirflowPackets(targets, flowRatio);
 
     return true;
   }
 
-  update(dt, thermalPhase = 'expansion') {
-    const safeDt = Math.max(0, dt);
+  _spawnAirflowPackets(targets, flowRatio) {
+    if (flowRatio <= 0.02 || !targets.length) {
+      return;
+    }
+
+    const particlesPerTarget = Math.ceil(flowRatio * 2);
+    for (const target of targets) {
+      for (let i = 0; i < particlesPerTarget; i += 1) {
+        this.pipePackets.push({
+          startX: this.x + (target.x < this.x ? -82 : 82),
+          startY: this.y - 6,
+          endX: target.x + (target.x < this.x ? 46 : -46),
+          endY: target.y + 18,
+          progress: i * 0.06,
+          speed: (target.isTargeted ? 2.45 : 1.9) * (0.55 + flowRatio * 0.85),
+          size: (target.isTargeted ? 7.5 : 5) * (0.45 + flowRatio * 0.55),
+          strength: flowRatio,
+          strong: Boolean(target.isTargeted),
+        });
+      }
+    }
+  }
+
+  update(dt, _thermalPhase = 'expansion', targets = []) {
+    const safeDt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
 
     if (this.cooldownTimer > 0) {
       this.cooldownTimer = Math.max(0, this.cooldownTimer - safeDt);
     }
 
-    // Ambient target rest compression reflects expansion vs contraction phase
-    const targetRest = this.held ? 0.82 : thermalPhase === 'contraction' ? 0.16 : 0.0;
-    const stiffness = 19;
-    const damping = 7.2;
-    const accel = (targetRest - this.compression) * stiffness - this.compressionVelocity * damping;
-    this.compressionVelocity += accel * safeDt;
-    this.compression = Math.max(0, Math.min(1, this.compression + this.compressionVelocity * safeDt));
+    const targetCompression = this.held ? 1 : 0;
+    const response = this.held ? 10 : this.refillSpeed;
+    const previousCompression = this.compression;
+    const smoothing = 1 - Math.exp(-response * safeDt);
+    this.compression = clamp(
+      this.compression + (targetCompression - this.compression) * smoothing,
+      0,
+      1
+    );
+    this.compressionVelocity = safeDt > 0
+      ? (this.compression - previousCompression) / safeDt
+      : 0;
 
-    this.pressure = Math.max(0, this.pressure - safeDt * 1.9);
+    if (this.held) {
+      const pressureGain = this.compressionStrength * this.compression * safeDt;
+      this.currentPressure = clamp(
+        this.currentPressure + pressureGain,
+        0,
+        this.maximumPressure
+      );
+    } else {
+      this.currentPressure = clamp(
+        this.currentPressure - this.pressureDecayRate * safeDt,
+        0,
+        this.maximumPressure
+      );
+    }
+    this._updateAirflowOutput();
+
+    this._airflowEmissionTimer = Math.max(0, this._airflowEmissionTimer - safeDt);
+    if (this.airflowRatio > 0.04 && targets.length > 0) {
+      if (this._airflowEmissionTimer <= 0) {
+        this._spawnAirflowPackets(targets, this.airflowRatio);
+        this._airflowEmissionTimer = 0.28 - this.airflowRatio * 0.16;
+      }
+    } else {
+      this._airflowEmissionTimer = 0;
+    }
 
     for (let i = this.pulses.length - 1; i >= 0; i -= 1) {
       const pulse = this.pulses[i];
@@ -159,7 +252,9 @@ export class Bellows {
     this.cooldownTimer = 0;
     this.compression = 0;
     this.compressionVelocity = 0;
-    this.pressure = 0;
+    this.currentPressure = 0;
+    this.airflowOutput = 0;
+    this._airflowEmissionTimer = 0;
     this.held = false;
     this.pulses = [];
     this.airStreaks = [];
@@ -188,11 +283,11 @@ export class Bellows {
 
       const glow = ctx.createRadialGradient(px, py, 1, px, py, pkt.size * 2.4);
       if (pkt.strong) {
-        glow.addColorStop(0, 'rgba(255, 224, 138, 0.95)');
-        glow.addColorStop(0.5, 'rgba(242, 139, 48, 0.65)');
+        glow.addColorStop(0, `rgba(255, 224, 138, ${(0.95 * pkt.strength).toFixed(3)})`);
+        glow.addColorStop(0.5, `rgba(242, 139, 48, ${(0.65 * pkt.strength).toFixed(3)})`);
         glow.addColorStop(1, 'rgba(242, 139, 48, 0)');
       } else {
-        glow.addColorStop(0, 'rgba(245, 209, 120, 0.72)');
+        glow.addColorStop(0, `rgba(245, 209, 120, ${(0.72 * pkt.strength).toFixed(3)})`);
         glow.addColorStop(1, 'rgba(212, 161, 69, 0)');
       }
 
@@ -398,7 +493,7 @@ export class Bellows {
       for (const s of this.airStreaks) {
         const alpha = Math.max(0, 1 - s.life / s.maxLife);
         const dir = s.vx >= 0 ? 1 : -1;
-        ctx.strokeStyle = `rgba(255, 226, 152, ${(alpha * 0.78).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(255, 226, 152, ${(alpha * s.strength * 0.78).toFixed(3)})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(s.x, s.y);

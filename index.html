@@ -50,6 +50,27 @@
               <span class="hud-label">Phase</span>
               <span id="hud-phase" class="hud-value hud-phase">Expansion</span>
             </div>
+            <div class="hud-badge hud-bellows">
+              <div class="hud-bellows-row">
+                <span class="hud-label">Bellows</span>
+                <span id="hud-bellows-status" class="hud-value hud-bellows-status is-low">LOW</span>
+              </div>
+              <div
+                id="hud-pressure-bar-wrap"
+                class="hud-meter hud-pressure-meter"
+                role="progressbar"
+                aria-label="Bellows air pressure"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+              >
+                <div id="hud-pressure-bar" class="hud-meter-fill hud-pressure-fill"></div>
+              </div>
+              <div class="hud-bellows-row hud-bellows-meta">
+                <span id="hud-pressure">0 / 100</span>
+                <span>Air <span id="hud-airflow">0%</span></span>
+              </div>
+            </div>
             <div class="hud-badge hud-stability">
               <span class="hud-label">Stability</span>
               <div id="hud-stability-bar-wrap" class="hud-meter" role="progressbar" aria-label="Continuous time all forge hearths are safe" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0">
@@ -176,7 +197,7 @@
                     </svg>
                   </div>
                   <h3>1. Operate the Bellows</h3>
-                  <p>Move the compass reticle with <kbd>WASD</kbd> or aim with the mouse. Steer the needle with <kbd>←</kbd> / <kbd>→</kbd>, or tap a forge to select it. Hold <kbd>Space</kbd> or press and hold the bellows (touch works too) to drive air down the copper ducts; release to let it expand.</p>
+                  <p>Move the compass reticle with <kbd>WASD</kbd> or aim with the mouse. Steer the needle with <kbd>←</kbd> / <kbd>→</kbd>, or tap a forge to select it. Hold <kbd>Space</kbd> or press and hold the bellows (touch works too) to drive air down the copper ducts; release to let it expand. Watch the pressure meter: stronger pressure sends a stronger draft, and airflow falls as the bellows refill.</p>
                 </article>
 
                 <article class="guide-card">

@@ -56,6 +56,11 @@ export class UI {
       hudTemp: requireElement('hud-temp'),
       hudTempBar: requireElement('hud-temp-bar'),
       hudTempBarWrap: requireElement('hud-temp-bar-wrap'),
+      hudPressure: requireElement('hud-pressure'),
+      hudPressureBar: requireElement('hud-pressure-bar'),
+      hudPressureBarWrap: requireElement('hud-pressure-bar-wrap'),
+      hudAirflow: requireElement('hud-airflow'),
+      hudBellowsStatus: requireElement('hud-bellows-status'),
 
       screenMainMenu: requireElement('screen-main-menu'),
       screenLoading: requireElement('screen-loading'),
@@ -363,6 +368,27 @@ export class UI {
     this.elements.hudTemp.textContent = `${clamped}°`;
     this.elements.hudTempBar.style.width = `${clamped}%`;
     this.elements.hudTempBarWrap.setAttribute('aria-valuenow', String(clamped));
+  }
+
+  updateBellows(bellows) {
+    const maximum = Math.max(1, bellows.maximumPressure);
+    const pressure = Math.max(0, Math.min(maximum, bellows.currentPressure));
+    const pressurePercent = (pressure / maximum) * 100;
+    const airflowPercent = bellows.airflowStrength > 0
+      ? Math.max(0, Math.min(100, (bellows.airflowOutput / bellows.airflowStrength) * 100))
+      : 0;
+    const status = bellows.status;
+
+    this.elements.hudPressure.textContent = `${Math.round(pressure)} / ${Math.round(maximum)}`;
+    this.elements.hudPressureBar.style.width = `${pressurePercent}%`;
+    this.elements.hudPressureBarWrap.setAttribute('aria-valuemax', String(Math.round(maximum)));
+    this.elements.hudPressureBarWrap.setAttribute('aria-valuenow', String(Math.round(pressure)));
+    this.elements.hudAirflow.textContent = `${Math.round(airflowPercent)}%`;
+    this.elements.hudBellowsStatus.textContent = status;
+    this.elements.hudBellowsStatus.classList.toggle('is-low', status === 'LOW');
+    this.elements.hudBellowsStatus.classList.toggle('is-full', status === 'FULL');
+    this.elements.hudPressureBar.classList.toggle('is-low', pressurePercent < 20);
+    this.elements.hudPressureBar.classList.toggle('is-full', pressurePercent >= 95);
   }
 
   updateMute(isMuted) {

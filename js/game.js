@@ -238,6 +238,7 @@ export class Game {
     });
     this.ui.updateEnvironment(this.environment.thermalPhase);
     this.ui.updateTemperature(this.temperature.value);
+    this.ui.updateBellows(this.bellows);
     this.ui.updateStability(0, STABILITY_GOAL_SECONDS);
 
     this._boundLoop = (timestamp) => this._loop(timestamp);
@@ -250,6 +251,7 @@ export class Game {
 
   _applyLevelEnvironment() {
     const env = this.levels.getCurrentEnvironment();
+    this.bellows.configurePressure(this.levels.getCurrentLevel().bellows);
     this.environment = {
       ambientTemp: env.ambientTemp,
       expansionDuration: env.expansionDuration,
@@ -678,6 +680,7 @@ export class Game {
     this.stabilityTime = 0;
     this.ui.updateEnvironment(this.environment.thermalPhase);
     this.ui.updateTemperature(this.temperature.value);
+    this.ui.updateBellows(this.bellows);
     this.ui.updateSessionMetrics(this.playTime, this.score);
     this.ui.updateStability(this.stabilityTime, STABILITY_GOAL_SECONDS);
   }
@@ -750,7 +753,7 @@ export class Game {
     }
 
     const hit = this.temperature.distributeAirflow(
-      this.bellows.heatPerPump * heatScale,
+      this.bellows.heatPerPump * heatScale * Math.max(0.25, this.bellows.airflowOutput),
       COMPASS_POS.x,
       COMPASS_POS.y,
       aimAngle
@@ -957,7 +960,14 @@ export class Game {
       } else {
         this._heldPumpTimer = 0;
       }
-      this.bellows.update(dt, this.environment.thermalPhase);
+      const targetedHearth = this._getTargetedHearth();
+      const airflowTargets = this.temperature.hearths.map((hearth) => ({
+        x: hearth.x,
+        y: hearth.y,
+        isTargeted: hearth === targetedHearth,
+      }));
+      this.bellows.update(dt, this.environment.thermalPhase, airflowTargets);
+      this.ui.updateBellows(this.bellows);
       if (isBellowsHeld && this._heldPumpTimer <= 0 && this.bellows.canPump()) {
         this._heldPumpTimer = HELD_PUMP_INTERVAL;
         this.triggerBellows(HELD_PUMP_HEAT_SCALE);
