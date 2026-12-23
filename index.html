@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Compass Bellows — A nautical cartographer 2D arcade game.">
+  <title>Compass Bellows</title>
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <main id="game-shell" class="game-shell" aria-label="Compass Bellows Game">
+      <div id="canvas-frame" class="canvas-frame">
+        <canvas
+          id="game-canvas"
+          class="game-canvas"
+          width="1280"
+          height="720"
+          aria-label="Compass Bellows interactive canvas"
+          tabindex="0"
+        >
+          Your browser does not support HTML5 Canvas. Please use a modern browser to play Compass Bellows.
+        </canvas>
+
+        <!-- In-game HUD -->
+        <header id="hud" class="hud" hidden aria-live="polite">
+          <div class="hud-group hud-left">
+            <div class="hud-badge">
+              <span class="hud-label">Chart</span>
+              <span id="hud-level" class="hud-value">1 / 4</span>
+            </div>
+            <div class="hud-badge">
+              <span class="hud-label">State</span>
+              <span id="hud-state" class="hud-value">Playing</span>
+            </div>
+          </div>
+
+          <div class="hud-group hud-center">
+            <div class="hud-badge hud-heat">
+              <span class="hud-label">Forge</span>
+              <div class="hud-meter" role="progressbar" aria-label="Forge temperature" aria-valuemin="0" aria-valuemax="100" aria-valuenow="35" id="hud-temp-bar-wrap">
+                <div id="hud-temp-bar" class="hud-meter-fill"></div>
+              </div>
+              <span id="hud-temp" class="hud-value">35%</span>
+            </div>
+          </div>
+
+          <div class="hud-group hud-right">
+            <button id="btn-mute" class="icon-btn" type="button" aria-label="Toggle audio mute" aria-pressed="false" title="Mute / Unmute (M)">
+              <span id="mute-label">Audio On</span>
+            </button>
+            <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause game" title="Pause (P / Esc)">
+              Pause
+            </button>
+          </div>
+        </header>
+
+        <!-- UI State Overlays -->
+        <div id="ui-layer" class="ui-layer">
+          <!-- Main Menu -->
+          <section id="screen-main-menu" class="overlay-screen" aria-labelledby="menu-title">
+            <div class="panel panel-menu">
+              <div class="compass-crest" aria-hidden="true">
+                <span class="crest-ring"></span>
+                <span class="crest-star"></span>
+                <span class="crest-core"></span>
+              </div>
+              <p class="eyebrow">Nautical Cartographer Arcade</p>
+              <h1 id="menu-title" class="game-title">Compass Bellows</h1>
+              <p class="subtitle">
+                Steer the brass compass, stoke the forge bellows, and chart steady heat across the high seas.
+              </p>
+              <div class="btn-group">
+                <button id="btn-play" class="btn btn-primary" type="button">Set Sail</button>
+                <button id="btn-menu-mute" class="btn btn-secondary" type="button" aria-pressed="false">Audio: On</button>
+              </div>
+              <p class="controls-hint">
+                <kbd>WASD</kbd> / <kbd>Arrows</kbd> Move &middot; <kbd>Space</kbd> / Click Pump Bellows &middot; <kbd>P</kbd> Pause &middot; <kbd>M</kbd> Mute
+              </p>
+            </div>
+          </section>
+
+          <!-- Paused -->
+          <section id="screen-paused" class="overlay-screen" hidden aria-labelledby="paused-title">
+            <div class="panel">
+              <p class="eyebrow">Voyage Halted</p>
+              <h2 id="paused-title" class="panel-title">Paused</h2>
+              <p class="panel-text">Hold position and adjust your bearing before resuming.</p>
+              <div class="btn-group">
+                <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
+                <button id="btn-pause-restart" class="btn btn-secondary" type="button">Restart</button>
+                <button id="btn-pause-menu" class="btn btn-ghost" type="button">Main Menu</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Level Completed -->
+          <section id="screen-level-completed" class="overlay-screen" hidden aria-labelledby="level-complete-title">
+            <div class="panel">
+              <p class="eyebrow">Chart Recorded</p>
+              <h2 id="level-complete-title" class="panel-title">Level Completed</h2>
+              <p id="level-complete-text" class="panel-text">This leg of the voyage is complete.</p>
+              <div class="btn-group">
+                <button id="btn-next-level" class="btn btn-primary" type="button">Next Level</button>
+                <button id="btn-complete-replay" class="btn btn-secondary" type="button">Replay</button>
+                <button id="btn-complete-menu" class="btn btn-ghost" type="button">Main Menu</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Game Over -->
+          <section id="screen-game-over" class="overlay-screen" hidden aria-labelledby="game-over-title">
+            <div class="panel">
+              <p class="eyebrow eyebrow-forge">Forge Extinguished</p>
+              <h2 id="game-over-title" class="panel-title">Game Over</h2>
+              <p id="game-over-text" class="panel-text">The voyage ended before the chart was sealed.</p>
+              <div class="btn-group">
+                <button id="btn-retry" class="btn btn-primary" type="button">Try Again</button>
+                <button id="btn-gameover-menu" class="btn btn-ghost" type="button">Main Menu</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Runtime Error Banner -->
+          <section id="error-banner" class="error-banner" role="alert" hidden>
+            <strong class="error-title">Initialization Error</strong>
+            <p id="error-message" class="error-message"></p>
+          </section>
+        </div>
+      </div>
+
+      <noscript>
+        <p class="noscript-warning">Compass Bellows requires JavaScript enabled to run.</p>
+      </noscript>
+    </main>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
