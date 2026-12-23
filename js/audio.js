@@ -105,7 +105,46 @@ export class AudioManager {
   }
 
   playBellowsPulse() {
-    this._playTone({ frequency: 190, endFrequency: 115, duration: 0.16, type: 'sine', gain: 0.4 });
+    this._playTone({ frequency: 195, endFrequency: 112, duration: 0.16, type: 'sine', gain: 0.36 });
+    this._playAirWhoosh();
+  }
+
+  _playAirWhoosh() {
+    if (this.muted || !this.unlock() || !this.context) {
+      return;
+    }
+
+    try {
+      const duration = 0.18;
+      const sampleCount = Math.floor(this.context.sampleRate * duration);
+      const buffer = this.context.createBuffer(1, sampleCount, this.context.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i += 1) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
+      }
+
+      const source = this.context.createBufferSource();
+      source.buffer = buffer;
+
+      const filter = this.context.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(520, this.context.currentTime);
+      filter.frequency.exponentialRampToValueAtTime(1180, this.context.currentTime + duration);
+      filter.Q.value = 1.2;
+
+      const gain = this.context.createGain();
+      const peak = Math.max(0.0001, 0.22 * this.masterVolume);
+      gain.gain.setValueAtTime(0.0001, this.context.currentTime);
+      gain.gain.linearRampToValueAtTime(peak, this.context.currentTime + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, this.context.currentTime + duration);
+
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.context.destination);
+      source.start();
+    } catch {
+      // Ignore audio errors
+    }
   }
 
   playStateChange() {

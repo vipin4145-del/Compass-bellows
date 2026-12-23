@@ -175,7 +175,21 @@ body {
 }
 
 .hud-heat {
-  min-width: clamp(128px, 18vw, 200px);
+  min-width: clamp(128px, 16vw, 192px);
+}
+
+.hud-chart-name {
+  color: var(--parchment-light);
+  font-family: var(--font-display);
+  letter-spacing: 0.03em;
+}
+
+.hud-phase {
+  color: var(--gold-bright);
+}
+
+.hud-phase.is-contraction {
+  color: #7cc4e8;
 }
 
 .hud-meter {
@@ -488,6 +502,10 @@ kbd {
 
   .hud-heat {
     width: 100%;
+  }
+
+  .hud-badge-wide {
+    display: none;
   }
 
   .controls-hint {

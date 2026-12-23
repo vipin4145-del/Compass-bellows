@@ -25,7 +25,9 @@ export class UI {
     this.elements = {
       hud: requireElement('hud'),
       hudLevel: requireElement('hud-level'),
+      hudChartName: requireElement('hud-chart-name'),
       hudState: requireElement('hud-state'),
+      hudPhase: requireElement('hud-phase'),
       hudTemp: requireElement('hud-temp'),
       hudTempBar: requireElement('hud-temp-bar'),
       hudTempBarWrap: requireElement('hud-temp-bar-wrap'),
@@ -70,7 +72,7 @@ export class UI {
     this._on('btn-gameover-menu', 'click', () => this.handlers.onMainMenu?.());
   }
 
-  syncState(state, { levelNumber = 1, totalLevels = 4, hasNextLevel = true } = {}) {
+  syncState(state, { levelNumber = 1, totalLevels = 4, hasNextLevel = true, levelName = '' } = {}) {
     const {
       hud,
       hudState,
@@ -97,16 +99,26 @@ export class UI {
       btnNextLevel.hidden = !hasNextLevel;
     }
 
-    this.updateLevel(levelNumber, totalLevels);
+    this.updateLevel(levelNumber, totalLevels, levelName);
   }
 
-  updateLevel(levelNumber, totalLevels) {
+  updateLevel(levelNumber, totalLevels, levelName = '') {
     this.elements.hudLevel.textContent = `${levelNumber} / ${totalLevels}`;
+    if (levelName) {
+      const shortName = levelName.includes(':') ? levelName.split(':')[1].trim() : levelName;
+      this.elements.hudChartName.textContent = shortName;
+    }
+  }
+
+  updateEnvironment(phase = 'expansion') {
+    const isExpansion = phase === 'expansion';
+    this.elements.hudPhase.textContent = isExpansion ? 'Expansion' : 'Contraction';
+    this.elements.hudPhase.classList.toggle('is-contraction', !isExpansion);
   }
 
   updateTemperature(percentValue) {
     const clamped = Math.max(0, Math.min(100, Math.round(percentValue)));
-    this.elements.hudTemp.textContent = `${clamped}%`;
+    this.elements.hudTemp.textContent = `${clamped}°`;
     this.elements.hudTempBar.style.width = `${clamped}%`;
     this.elements.hudTempBarWrap.setAttribute('aria-valuenow', String(clamped));
   }
