@@ -5,6 +5,7 @@
 
 export const IMAGE_MANIFEST = Object.freeze({
   compassRose: './assets/images/compass-rose.svg',
+  seaCurrent: './assets/images/sea-current.svg',
   victorySeal: './assets/images/victory-seal.svg',
   gameOverAnchor: './assets/images/gameover-anchor.svg',
   warningSigil: './assets/images/warning-sigil.svg',

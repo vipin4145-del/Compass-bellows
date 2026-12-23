@@ -234,6 +234,21 @@ export class Hearth {
       this._drawFlameTongue(ctx, 11, 30, 12, flameHeight * 0.78, '#f06e21', -flicker * 2.2);
       this._drawFlameTongue(ctx, 0, 30, 16, flameHeight, '#ff9c2a', flicker * 1.6);
       this._drawFlameTongue(ctx, 0, 30, 9, flameHeight * 0.62, '#ffe89c', -flicker * 1.2);
+
+      const shimmerAlpha = 0.08 + ratio * 0.14 + this.intakeGlow * 0.12;
+      ctx.strokeStyle = `rgba(255, 237, 175, ${shimmerAlpha.toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      for (let i = -1; i <= 1; i += 1) {
+        ctx.beginPath();
+        ctx.moveTo(i * 10, 14);
+        ctx.quadraticCurveTo(
+          i * 10 + Math.sin(this.time * 6 + i) * 5,
+          -6,
+          i * 10 + Math.sin(this.time * 4.2 + i * 2) * 7,
+          -28 - ratio * 8
+        );
+        ctx.stroke();
+      }
     }
 
     // Iron furnace grate bars

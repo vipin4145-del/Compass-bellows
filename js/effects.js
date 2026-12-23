@@ -300,6 +300,13 @@ export class EffectsSystem {
       ctx.beginPath();
       ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.strokeStyle = `rgba(102, 156, 184, ${Math.min(0.24, alpha * 0.48).toFixed(3)})`;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(c.x - c.rx * 0.55, c.y + c.ry * 0.12);
+      ctx.quadraticCurveTo(c.x, c.y - c.ry * 0.4, c.x + c.rx * 0.55, c.y + c.ry * 0.1);
+      ctx.stroke();
     }
     ctx.restore();
   }

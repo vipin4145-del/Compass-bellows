@@ -959,6 +959,16 @@ export class Game {
     c.fillStyle = coastalWash;
     c.fillRect(x, y, width, height);
 
+    const seaCurrent = this.assets.get('seaCurrent');
+    if (seaCurrent) {
+      c.save();
+      c.globalAlpha = 0.34;
+      c.translate(x + 78, y + height - 112);
+      c.rotate(-0.12);
+      c.drawImage(seaCurrent, -54, -54, 108, 108);
+      c.restore();
+    }
+
     this._renderIslands(c);
     this._renderNavigationRoutes(c);
 
@@ -1040,6 +1050,30 @@ export class Game {
         else ctx.lineTo(wx, wy + dy);
       }
       ctx.stroke();
+    }
+
+    // Moving underwater caustics outside the chart glass
+    if (!this.settings.get().reducedAnimations) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 0; i < 7; i += 1) {
+        const bandX = ((this.elapsedTime * (10 + i * 2) + i * 210) % (LOGICAL_WIDTH + 280)) - 140;
+        const bandY = 118 + i * 78 + Math.sin(this.elapsedTime * 0.42 + i) * 12;
+        ctx.strokeStyle = `rgba(122, 193, 220, ${0.025 + (i % 3) * 0.012})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(bandX - 90, bandY);
+        ctx.bezierCurveTo(
+          bandX - 30,
+          bandY - 18,
+          bandX + 30,
+          bandY + 18,
+          bandX + 90,
+          bandY
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     const cache = this._ensureChartCache();
@@ -1315,6 +1349,28 @@ export class Game {
     ctx.beginPath();
     ctx.arc(0, 0, radius - 14, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Brass calibration ring with a slow mechanical sweep
+    ctx.save();
+    ctx.rotate(this.elapsedTime * (this.settings.get().reducedAnimations ? 0 : 0.035));
+    ctx.setLineDash([2, 8]);
+    ctx.strokeStyle = 'rgba(245, 209, 120, 0.34)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (radius - 24), Math.sin(a) * (radius - 24));
+      ctx.lineTo(Math.cos(a) * (radius - 19), Math.sin(a) * (radius - 19));
+      ctx.strokeStyle = i % 3 === 0 ? '#f5d178' : 'rgba(212, 161, 69, 0.55)';
+      ctx.lineWidth = i % 3 === 0 ? 2 : 1;
+      ctx.stroke();
+    }
+    ctx.restore();
 
     // 72 degree ticks around bezel
     for (let i = 0; i < 72; i += 1) {
