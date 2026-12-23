@@ -28,6 +28,7 @@ export class Bellows {
     this.compression = 0;
     this.compressionVelocity = 0;
     this.pressure = 0;
+    this.held = false;
     this.hovered = false;
 
     this.pulses = [];
@@ -48,6 +49,10 @@ export class Bellows {
 
   canPump() {
     return this.cooldownTimer <= 0;
+  }
+
+  setHeld(held) {
+    this.held = Boolean(held);
   }
 
   /**
@@ -113,7 +118,7 @@ export class Bellows {
     }
 
     // Ambient target rest compression reflects expansion vs contraction phase
-    const targetRest = thermalPhase === 'contraction' ? 0.16 : 0.0;
+    const targetRest = this.held ? 0.82 : thermalPhase === 'contraction' ? 0.16 : 0.0;
     const stiffness = 19;
     const damping = 7.2;
     const accel = (targetRest - this.compression) * stiffness - this.compressionVelocity * damping;
@@ -155,6 +160,7 @@ export class Bellows {
     this.compression = 0;
     this.compressionVelocity = 0;
     this.pressure = 0;
+    this.held = false;
     this.pulses = [];
     this.airStreaks = [];
     this.pipePackets = [];

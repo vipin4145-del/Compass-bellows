@@ -15,6 +15,7 @@ import { AssetManager } from './assets.js';
 import { AudioManager } from './audio.js';
 import { Bellows } from './bellows.js';
 import { drawBrassRivet, drawCornerFiligree, EffectsSystem } from './effects.js';
+import { InputManager } from './input.js';
 import { LevelManager } from './levels.js';
 import { Player } from './player.js';
 import { SettingsManager } from './settings.js';
@@ -55,6 +56,9 @@ export const LOGICAL_WIDTH = 1280;
 export const LOGICAL_HEIGHT = 720;
 const MAX_DELTA_SECONDS = 0.05;
 const STABILITY_GOAL_SECONDS = 8;
+const COMPASS_TURN_SPEED = 1.8;
+const HELD_PUMP_INTERVAL = 0.55;
+const HELD_PUMP_HEAT_SCALE = 0.45;
 
 const COMPASS_POS = Object.freeze({ x: 640, y: 274, radius: 102 });
 const BELLOWS_POS = Object.freeze({ x: 640, y: 530 });
@@ -151,15 +155,8 @@ export class Game {
       height: LOGICAL_HEIGHT - 104,
     };
 
-    this.input = {
-      keys: new Set(),
-      pointer: {
-        x: COMPASS_POS.x,
-        y: COMPASS_POS.y,
-        down: false,
-        active: false,
-      },
-    };
+    this.input = new InputManager();
+    this._heldPumpTimer = 0;
 
     // Animated central azimuth compass state
     this.compass = {
@@ -167,6 +164,7 @@ export class Game {
       targetAngle: 0,
       velocity: 0,
       pulseFlash: 0,
+      hovered: false,
     };
 
     // Environmental simulation state prepared for future phases
@@ -244,17 +242,6 @@ export class Game {
 
     this._boundLoop = (timestamp) => this._loop(timestamp);
     this._boundResize = () => this.resize();
-    this._boundKeyDown = (event) => this._handleKeyDown(event);
-    this._boundKeyUp = (event) => this._handleKeyUp(event);
-    this._boundBlur = () => this._clearInputs();
-    this._boundPointerMove = (event) => this._handlePointerMove(event);
-    this._boundPointerDown = (event) => this._handlePointerDown(event);
-    this._boundPointerUp = () => this._handlePointerUp();
-    this._boundPointerLeave = () => {
-      this.input.pointer.active = false;
-      this.input.pointer.down = false;
-      this.bellows.hovered = false;
-    };
 
     this._resizeObserver = null;
     this._attachListeners();
@@ -279,14 +266,15 @@ export class Game {
 
   _attachListeners() {
     window.addEventListener('resize', this._boundResize);
-    window.addEventListener('keydown', this._boundKeyDown);
-    window.addEventListener('keyup', this._boundKeyUp);
-    window.addEventListener('blur', this._boundBlur);
-
-    this.canvas.addEventListener('pointermove', this._boundPointerMove);
-    this.canvas.addEventListener('pointerdown', this._boundPointerDown);
-    window.addEventListener('pointerup', this._boundPointerUp);
-    this.canvas.addEventListener('pointerleave', this._boundPointerLeave);
+    this.input.attach(this.canvas, {
+      onKeyDown: (event) => this._handleKeyDown(event),
+      onKeyUp: (event) => this._handleKeyUp(event),
+      onBlur: () => this._clearInputs(),
+      onPointerMove: (event) => this._handlePointerMove(event),
+      onPointerDown: (event) => this._handlePointerDown(event),
+      onPointerUp: (event) => this._handlePointerUp(event),
+      onPointerLeave: () => this._handlePointerLeave(),
+    });
 
     if (typeof ResizeObserver === 'function' && this.canvas.parentElement) {
       this._resizeObserver = new ResizeObserver(() => this.resize());
@@ -296,14 +284,7 @@ export class Game {
 
   _detachListeners() {
     window.removeEventListener('resize', this._boundResize);
-    window.removeEventListener('keydown', this._boundKeyDown);
-    window.removeEventListener('keyup', this._boundKeyUp);
-    window.removeEventListener('blur', this._boundBlur);
-
-    this.canvas.removeEventListener('pointermove', this._boundPointerMove);
-    this.canvas.removeEventListener('pointerdown', this._boundPointerDown);
-    window.removeEventListener('pointerup', this._boundPointerUp);
-    this.canvas.removeEventListener('pointerleave', this._boundPointerLeave);
+    this.input.detach();
 
     if (this._resizeObserver) {
       this._resizeObserver.disconnect();
@@ -312,8 +293,23 @@ export class Game {
   }
 
   _clearInputs() {
-    this.input.keys.clear();
-    this.input.pointer.down = false;
+    if (this.input.pointer.pointerId !== null &&
+      this.canvas.hasPointerCapture?.(this.input.pointer.pointerId)) {
+      this.canvas.releasePointerCapture(this.input.pointer.pointerId);
+    }
+    this.input.clear();
+    this._heldPumpTimer = 0;
+    this.bellows.setHeld(false);
+  }
+
+  _handlePointerLeave() {
+    if (!this.input.pointer.down) {
+      this.input.pointer.active = false;
+    }
+    this.bellows.hovered = false;
+    this.compass.hovered = false;
+    this.input.hoveredHearthId = null;
+    this.canvas.style.cursor = 'crosshair';
   }
 
   _toLogicalCoords(clientX, clientY) {
@@ -333,12 +329,21 @@ export class Game {
     this.input.pointer.x = coords.x;
     this.input.pointer.y = coords.y;
     this.input.pointer.active = true;
+    if (!this.input.pointer.down) {
+      this.input.aimMode = 'pointer';
+      this.input.selectedHearthId = null;
+    }
     this.player.movedByKeys = false;
     this.bellows.hovered = this.bellows.containsPoint(coords.x, coords.y);
+    this.compass.hovered = Math.hypot(coords.x - COMPASS_POS.x, coords.y - COMPASS_POS.y) <= COMPASS_POS.radius + 16;
+    this.input.hoveredHearthId = this._getHearthAtPoint(coords.x, coords.y)?.id ?? null;
+    this.canvas.style.cursor = this.bellows.hovered || this.compass.hovered || this.input.hoveredHearthId
+      ? 'pointer'
+      : 'crosshair';
   }
 
   _handlePointerDown(event) {
-    if (event.button !== 0) {
+    if (event.button !== 0 && event.pointerType !== 'touch') {
       return;
     }
     this.audio.unlock();
@@ -346,18 +351,52 @@ export class Game {
     this.input.pointer.x = coords.x;
     this.input.pointer.y = coords.y;
     this.input.pointer.active = true;
-    this.input.pointer.down = true;
     this.player.movedByKeys = false;
-    this.bellows.hovered = this.bellows.containsPoint(coords.x, coords.y);
     this.canvas.focus({ preventScroll: true });
 
-    if (this.state === GAME_STATES.PLAYING) {
+    if (this.state !== GAME_STATES.PLAYING) {
+      return;
+    }
+
+    const hearth = this._getHearthAtPoint(coords.x, coords.y);
+    if (hearth) {
+      this.input.aimMode = 'hearth';
+      this.input.selectedHearthId = hearth.id;
+      this.compass.targetAngle = Math.atan2(hearth.y - COMPASS_POS.y, hearth.x - COMPASS_POS.x);
+      this.compass.pulseFlash = 0.55;
+      return;
+    }
+
+    const onCompass = Math.hypot(coords.x - COMPASS_POS.x, coords.y - COMPASS_POS.y) <= COMPASS_POS.radius + 16;
+    if (onCompass) {
+      this.input.aimMode = 'pointer';
+      this.input.selectedHearthId = null;
+      return;
+    }
+
+    if (this.bellows.containsPoint(coords.x, coords.y)) {
+      this.input.pointer.down = true;
+      this.input.pointer.pointerId = event.pointerId ?? null;
+      this.bellows.setHeld(true);
+      this._heldPumpTimer = HELD_PUMP_INTERVAL;
+      if (typeof this.canvas.setPointerCapture === 'function' && event.pointerId !== undefined) {
+        this.canvas.setPointerCapture(event.pointerId);
+      }
       this.triggerBellows();
     }
   }
 
-  _handlePointerUp() {
+  _handlePointerUp(event) {
+    if (!this.input.pointer.down ||
+      (event?.pointerId !== undefined && this.input.pointer.pointerId !== event.pointerId)) {
+      return;
+    }
+    if (event && this.canvas.hasPointerCapture?.(event.pointerId)) {
+      this.canvas.releasePointerCapture(event.pointerId);
+    }
     this.input.pointer.down = false;
+    this.input.pointer.pointerId = null;
+    this._syncBellowsHeld();
   }
 
   _handleKeyDown(event) {
@@ -392,18 +431,93 @@ export class Game {
       return;
     }
 
+    if (code === 'KeyR' && [
+      GAME_STATES.PLAYING,
+      GAME_STATES.PAUSED,
+      GAME_STATES.LEVEL_COMPLETED,
+      GAME_STATES.GAME_OVER,
+    ].includes(this.state)) {
+      this.restartLevel();
+      return;
+    }
+
     if (code === 'Enter' && this.state === GAME_STATES.MAIN_MENU && !this.ui.activeSubScreen) {
+      event.preventDefault();
       this.startLevelWithTransition(1);
       return;
     }
 
+    if (code === 'Enter' && this.state === GAME_STATES.PAUSED) {
+      event.preventDefault();
+      this.resumeGame();
+      return;
+    }
+
+    if (code === 'Enter' && this.state === GAME_STATES.GAME_OVER) {
+      event.preventDefault();
+      this.restartLevel();
+      return;
+    }
+
+    if (code === 'Enter' && this.state === GAME_STATES.LEVEL_COMPLETED) {
+      event.preventDefault();
+      if (this.levels.hasNextLevel()) {
+        this.advanceLevel();
+      } else {
+        this.returnToMenu();
+      }
+      return;
+    }
+
     if (code === 'Space' && this.state === GAME_STATES.PLAYING) {
+      this.input.aimMode = this.player.movedByKeys ? 'player' : this.input.aimMode;
+      this.input.selectedHearthId = null;
+      this._heldPumpTimer = HELD_PUMP_INTERVAL;
+      this.bellows.setHeld(true);
       this.triggerBellows();
+      return;
+    }
+
+    if ((code === 'ArrowLeft' || code === 'ArrowRight') && this.state === GAME_STATES.PLAYING) {
+      if (this.input.aimMode !== 'compass') {
+        this.compass.targetAngle = this.compass.angle;
+      }
+      this.input.aimMode = 'compass';
+      this.input.selectedHearthId = null;
+      this.input.pointer.active = false;
+      this.player.movedByKeys = false;
+      return;
+    }
+
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].includes(code) &&
+      this.state === GAME_STATES.PLAYING) {
+      this.input.aimMode = 'player';
+      this.input.selectedHearthId = null;
+      this.input.pointer.active = false;
     }
   }
 
   _handleKeyUp(event) {
     this.input.keys.delete(event.code);
+    if (event.code === 'Space') {
+      this._syncBellowsHeld();
+    }
+  }
+
+  _syncBellowsHeld() {
+    const isHeld = this.input.pointer.down || this.input.keys.has('Space');
+    this.bellows.setHeld(isHeld);
+    if (!isHeld) {
+      this._heldPumpTimer = 0;
+    }
+  }
+
+  _getHearthAtPoint(x, y) {
+    return this.temperature.hearths.find((hearth) =>
+      Math.abs(x - hearth.x) <= 80 &&
+      y >= hearth.y - 88 &&
+      y <= hearth.y + 94
+    ) ?? null;
   }
 
   resize() {
@@ -547,6 +661,12 @@ export class Game {
   }
 
   resetSessionEntities() {
+    this._clearInputs();
+    this.input.aimMode = 'player';
+    this.input.pointer.active = false;
+    this.input.selectedHearthId = null;
+    this.input.hoveredHearthId = null;
+    this.compass.hovered = false;
     this._applyLevelEnvironment();
     this.player.reset(COMPASS_POS.x + 150, COMPASS_POS.y + 42);
     this.bellows.reset();
@@ -615,13 +735,9 @@ export class Game {
     this.ui.updateMute(muted);
   }
 
-  triggerBellows() {
+  triggerBellows(heatScale = 1) {
     const aimAngle = this._getAimAngle();
-    const targeted = this.temperature.getTargetedHearth(
-      COMPASS_POS.x,
-      COMPASS_POS.y,
-      aimAngle
-    );
+    const targeted = this._getTargetedHearth();
 
     const targets = this.temperature.hearths.map((hearth) => ({
       x: hearth.x,
@@ -634,7 +750,7 @@ export class Game {
     }
 
     const hit = this.temperature.distributeAirflow(
-      this.bellows.heatPerPump,
+      this.bellows.heatPerPump * heatScale,
       COMPASS_POS.x,
       COMPASS_POS.y,
       aimAngle
@@ -646,6 +762,22 @@ export class Game {
     this.ui.updateTemperature(this.temperature.value);
     this.audio.playBellowsPulse();
     return true;
+  }
+
+  _getTargetedHearth() {
+    if (this.input.aimMode === 'hearth') {
+      const selected = this.temperature.hearths.find(
+        (hearth) => hearth.id === this.input.selectedHearthId
+      );
+      if (selected) {
+        return selected;
+      }
+    }
+    return this.temperature.getTargetedHearth(
+      COMPASS_POS.x,
+      COMPASS_POS.y,
+      this._getAimAngle()
+    );
   }
 
   start() {
@@ -739,6 +871,21 @@ export class Game {
 
   _getAimAngle() {
     const { input, player } = this;
+    if (input.aimMode === 'compass') {
+      return this.compass.targetAngle;
+    }
+    if (input.aimMode === 'hearth') {
+      const selectedHearth = this.temperature.hearths.find(
+        (hearth) => hearth.id === input.selectedHearthId
+      );
+      if (selectedHearth) {
+        return Math.atan2(
+          selectedHearth.y - COMPASS_POS.y,
+          selectedHearth.x - COMPASS_POS.x
+        );
+      }
+    }
+
     const stormDrift = this.environment.declinationStorm.active
       ? Math.sin(this.elapsedTime * 2.1) * this.environment.declinationStorm.driftAngle
       : 0;
@@ -769,6 +916,10 @@ export class Game {
       const swayRate = this.settings.get().reducedAnimations ? 0.16 : 0.55;
       const swayAmp = this.settings.get().reducedAnimations ? 0.15 : 0.9;
       compass.targetAngle = Math.sin(this.elapsedTime * swayRate) * swayAmp - Math.PI * 0.25 + stormDrift;
+    } else if (this.input.aimMode === 'compass') {
+      const direction = Number(this.input.keys.has('ArrowRight')) -
+        Number(this.input.keys.has('ArrowLeft'));
+      compass.targetAngle += direction * COMPASS_TURN_SPEED * dt;
     } else {
       compass.targetAngle = this._getAimAngle();
     }
@@ -800,7 +951,17 @@ export class Game {
       this.playTime += dt;
       this._updateEnvironment(dt);
       this.player.update(dt, this.input, this.chartBounds);
+      const isBellowsHeld = this.input.pointer.down || this.input.keys.has('Space');
+      if (isBellowsHeld) {
+        this._heldPumpTimer -= dt;
+      } else {
+        this._heldPumpTimer = 0;
+      }
       this.bellows.update(dt, this.environment.thermalPhase);
+      if (isBellowsHeld && this._heldPumpTimer <= 0 && this.bellows.canPump()) {
+        this._heldPumpTimer = HELD_PUMP_INTERVAL;
+        this.triggerBellows(HELD_PUMP_HEAT_SCALE);
+      }
       if (this.temperature.isOverheated()) {
         this.setState(GAME_STATES.GAME_OVER);
         return;
@@ -854,12 +1015,16 @@ export class Game {
     this.bellows.renderPipeAirflow(ctx);
 
     const targeted = this.state === GAME_STATES.PLAYING
-      ? this.temperature.getTargetedHearth(COMPASS_POS.x, COMPASS_POS.y, this.compass.angle)
+      ? this._getTargetedHearth()
       : null;
 
     this._renderAzimuthCompass(ctx);
     this.effects.renderSmoke(ctx);
-    this.temperature.renderHearths(ctx, targeted ? targeted.id : null);
+    this.temperature.renderHearths(
+      ctx,
+      targeted ? targeted.id : null,
+      this.input.hoveredHearthId
+    );
     this.effects.renderSparks(ctx);
     this.bellows.render(ctx, this.elapsedTime);
 
@@ -1317,6 +1482,16 @@ export class Game {
       ctx.strokeStyle = `rgba(255, 198, 92, ${(pulseFlash * 0.65).toFixed(3)})`;
       ctx.lineWidth = 3;
       ctx.stroke();
+    }
+
+    if (this.compass.hovered) {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 16, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(124, 196, 232, 0.76)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
 
     // Outer metallic golden bezel

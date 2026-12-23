@@ -82,7 +82,7 @@ export class Hearth {
     this.intakeGlow = 0;
   }
 
-  render(ctx, isTargeted = false) {
+  render(ctx, isTargeted = false, isHovered = false) {
     const x = this.x;
     const y = this.y;
     const ratio = this.normalized;
@@ -94,12 +94,12 @@ export class Hearth {
     ctx.translate(x, y);
 
     // Target highlight halo when compass needle aims toward this hearth
-    if (isTargeted) {
+    if (isTargeted || isHovered) {
       ctx.save();
       ctx.beginPath();
-      ctx.arc(0, 0, 74 + Math.sin(this.time * 5) * 3, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(245, 209, 120, 0.55)';
-      ctx.lineWidth = 2;
+      ctx.arc(0, 0, 78 + Math.sin(this.time * 5) * 3, 0, Math.PI * 2);
+      ctx.strokeStyle = isTargeted ? 'rgba(245, 209, 120, 0.72)' : 'rgba(124, 196, 232, 0.78)';
+      ctx.lineWidth = isTargeted ? 2.5 : 2;
       ctx.setLineDash([8, 6]);
       ctx.stroke();
       ctx.restore();
@@ -278,7 +278,11 @@ export class Hearth {
 
     // Station nameplate beneath pedestal
     ctx.fillStyle = 'rgba(9, 24, 38, 0.88)';
-    ctx.strokeStyle = isTargeted ? '#f5d178' : 'rgba(212, 161, 69, 0.65)';
+    ctx.strokeStyle = isTargeted
+      ? '#f5d178'
+      : isHovered
+        ? '#7cc4e8'
+        : 'rgba(212, 161, 69, 0.65)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.roundRect(-58, 62, 116, 22, 5);
@@ -511,9 +515,9 @@ export class TemperatureSystem {
     return this.hearths.length > 0 && this.hearths.some((h) => h.temp >= this.max);
   }
 
-  renderHearths(ctx, targetedId = null) {
+  renderHearths(ctx, targetedId = null, hoveredId = null) {
     for (const hearth of this.hearths) {
-      hearth.render(ctx, hearth.id === targetedId);
+      hearth.render(ctx, hearth.id === targetedId, hearth.id === hoveredId);
     }
   }
 

@@ -32,10 +32,10 @@ export class Player {
     let moveX = 0;
     let moveY = 0;
 
-    if (input.keys.has('ArrowLeft') || input.keys.has('KeyA')) moveX -= 1;
-    if (input.keys.has('ArrowRight') || input.keys.has('KeyD')) moveX += 1;
-    if (input.keys.has('ArrowUp') || input.keys.has('KeyW')) moveY -= 1;
-    if (input.keys.has('ArrowDown') || input.keys.has('KeyS')) moveY += 1;
+    if (input.keys.has('KeyA')) moveX -= 1;
+    if (input.keys.has('KeyD')) moveX += 1;
+    if (input.keys.has('KeyW') || input.keys.has('ArrowUp')) moveY -= 1;
+    if (input.keys.has('KeyS') || input.keys.has('ArrowDown')) moveY += 1;
 
     if (moveX !== 0 || moveY !== 0) {
       this.movedByKeys = true;

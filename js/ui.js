@@ -191,11 +191,16 @@ export class UI {
     this.elements.screenMainMenu.hidden = true;
     this._subScreenMap[name].hidden = false;
     this.activeSubScreen = name;
+    const focusTarget = this._subScreenMap[name].querySelector(
+      'button:not(:disabled), input:not(:disabled), [href]'
+    );
+    focusTarget?.focus({ preventScroll: true });
   }
 
   closeSubScreen() {
     this._hideAllSubScreens();
     this.elements.screenMainMenu.hidden = false;
+    requireElement('btn-play').focus({ preventScroll: true });
   }
 
   showLoading(level) {
