@@ -50,6 +50,9 @@ export class UI {
       hudPhase: requireElement('hud-phase'),
       hudTimer: requireElement('hud-timer'),
       hudScore: requireElement('hud-score'),
+      hudStability: requireElement('hud-stability-bar'),
+      hudStabilityWrap: requireElement('hud-stability-bar-wrap'),
+      hudStabilityText: requireElement('hud-stability-text'),
       hudTemp: requireElement('hud-temp'),
       hudTempBar: requireElement('hud-temp-bar'),
       hudTempBarWrap: requireElement('hud-temp-bar-wrap'),
@@ -340,6 +343,14 @@ export class UI {
     const secs = String(total % 60).padStart(2, '0');
     this.elements.hudTimer.textContent = `${mins}:${secs}`;
     this.elements.hudScore.textContent = String(Math.max(0, Math.floor(score)));
+  }
+
+  updateStability(seconds = 0, goalSeconds = 8) {
+    const progress = Math.max(0, Math.min(goalSeconds, seconds));
+    const percent = goalSeconds > 0 ? (progress / goalSeconds) * 100 : 0;
+    this.elements.hudStability.style.width = `${percent}%`;
+    this.elements.hudStabilityWrap.setAttribute('aria-valuenow', String(Math.floor(progress)));
+    this.elements.hudStabilityText.textContent = `${Math.floor(progress)} / ${goalSeconds}s`;
   }
 
   updateTemperature(percentValue) {

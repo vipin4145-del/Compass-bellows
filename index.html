@@ -50,6 +50,13 @@
               <span class="hud-label">Phase</span>
               <span id="hud-phase" class="hud-value hud-phase">Expansion</span>
             </div>
+            <div class="hud-badge hud-stability">
+              <span class="hud-label">Stability</span>
+              <div id="hud-stability-bar-wrap" class="hud-meter" role="progressbar" aria-label="Continuous time all forge hearths are safe" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0">
+                <div id="hud-stability-bar" class="hud-meter-fill hud-stability-fill"></div>
+              </div>
+              <span id="hud-stability-text" class="hud-value">0 / 8s</span>
+            </div>
             <div class="hud-badge hud-badge-wide">
               <span class="hud-label">Time</span>
               <span id="hud-timer" class="hud-value">00:00</span>
@@ -213,7 +220,7 @@
 
                 <article class="guide-card guide-card-span">
                   <h3>5. Complete a Chart</h3>
-                  <p>Maintain steady temperatures across all linked forge stations until the voyage objective is sealed. Completing a chart unlocks the next sea route in <strong>Level Select</strong>.</p>
+                  <p>Keep every linked forge inside its safe temperature range for 8 continuous seconds to seal the chart. If every hearth goes cold or any forge overheats, the voyage ends. Completing a chart unlocks the next sea route in <strong>Level Select</strong>.</p>
                 </article>
               </div>
 

@@ -17,7 +17,7 @@ export const LEVEL_MANIFEST = Object.freeze([
     difficulty: 'Easy',
     description: 'Gentle trade winds and twin linked hearths. Learn to aim the azimuth compass and balance steady forge heat.',
     subtitle: 'Calm trade winds · Twin linked hearths',
-    implemented: false,
+    implemented: true,
     environment: Object.freeze({
       ambientTemp: 28,
       expansionDuration: 10,
@@ -66,7 +66,7 @@ export const LEVEL_MANIFEST = Object.freeze([
     difficulty: 'Medium',
     description: 'Shifting coastal gusts cool each furnace at different speeds. Keep both chambers steady through uneven tides.',
     subtitle: 'Shifting gusts · Asymmetric cooling',
-    implemented: false,
+    implemented: true,
     environment: Object.freeze({
       ambientTemp: 24,
       expansionDuration: 9,
@@ -115,7 +115,7 @@ export const LEVEL_MANIFEST = Object.freeze([
     difficulty: 'Hard',
     description: 'Squalls deflect the brass compass needle while three linked hearths demand rapid, precise bellows bursts.',
     subtitle: 'Strong crosswinds · Three linked hearths',
-    implemented: false,
+    implemented: true,
     environment: Object.freeze({
       ambientTemp: 21,
       expansionDuration: 8,
@@ -177,7 +177,7 @@ export const LEVEL_MANIFEST = Object.freeze([
     difficulty: 'Expert',
     description: 'Command four ancient forge hearths through fierce magnetic storms and punishing contraction sweeps.',
     subtitle: 'Storm front · Four linked hearths',
-    implemented: false,
+    implemented: true,
     environment: Object.freeze({
       ambientTemp: 18,
       expansionDuration: 7,

@@ -238,6 +238,10 @@ body {
   min-width: clamp(128px, 16vw, 192px);
 }
 
+.hud-stability {
+  min-width: clamp(132px, 15vw, 176px);
+}
+
 .hud-meter {
   flex: 1;
   height: 8px;
@@ -254,6 +258,11 @@ body {
   background: linear-gradient(90deg, #3c8dbc 0%, var(--gold-main) 45%, var(--forge-warm) 78%, var(--forge-hot) 100%);
   box-shadow: 0 0 10px rgba(242, 139, 48, 0.35);
   transition: width 80ms linear;
+}
+
+.hud-stability-fill {
+  background: linear-gradient(90deg, #3c8dbc 0%, var(--safe-emerald) 100%);
+  box-shadow: 0 0 10px rgba(88, 201, 139, 0.35);
 }
 
 .icon-btn {

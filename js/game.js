@@ -54,6 +54,7 @@ const VALID_TRANSITIONS = Object.freeze({
 export const LOGICAL_WIDTH = 1280;
 export const LOGICAL_HEIGHT = 720;
 const MAX_DELTA_SECONDS = 0.05;
+const STABILITY_GOAL_SECONDS = 8;
 
 const COMPASS_POS = Object.freeze({ x: 640, y: 274, radius: 102 });
 const BELLOWS_POS = Object.freeze({ x: 640, y: 530 });
@@ -190,6 +191,7 @@ export class Game {
     this._chartCache = null;
     this.playTime = 0;
     this.score = 0;
+    this.stabilityTime = 0;
 
     this.audio = new AudioManager();
     this.settings = new SettingsManager();
@@ -238,6 +240,7 @@ export class Game {
     });
     this.ui.updateEnvironment(this.environment.thermalPhase);
     this.ui.updateTemperature(this.temperature.value);
+    this.ui.updateStability(0, STABILITY_GOAL_SECONDS);
 
     this._boundLoop = (timestamp) => this._loop(timestamp);
     this._boundResize = () => this.resize();
@@ -552,9 +555,11 @@ export class Game {
     this.compass.pulseFlash = 0;
     this.playTime = 0;
     this.score = 0;
+    this.stabilityTime = 0;
     this.ui.updateEnvironment(this.environment.thermalPhase);
     this.ui.updateTemperature(this.temperature.value);
     this.ui.updateSessionMetrics(this.playTime, this.score);
+    this.ui.updateStability(this.stabilityTime, STABILITY_GOAL_SECONDS);
   }
 
   startGame() {
@@ -611,10 +616,11 @@ export class Game {
   }
 
   triggerBellows() {
+    const aimAngle = this._getAimAngle();
     const targeted = this.temperature.getTargetedHearth(
       COMPASS_POS.x,
       COMPASS_POS.y,
-      this.compass.angle
+      aimAngle
     );
 
     const targets = this.temperature.hearths.map((hearth) => ({
@@ -631,7 +637,7 @@ export class Game {
       this.bellows.heatPerPump,
       COMPASS_POS.x,
       COMPASS_POS.y,
-      this.compass.angle
+      aimAngle
     );
     if (hit) {
       this.effects.emitForgeSparks(hit.x, hit.y, 8);
@@ -731,8 +737,29 @@ export class Game {
     }
   }
 
+  _getAimAngle() {
+    const { input, player } = this;
+    const stormDrift = this.environment.declinationStorm.active
+      ? Math.sin(this.elapsedTime * 2.1) * this.environment.declinationStorm.driftAngle
+      : 0;
+
+    if (player.movedByKeys) {
+      return Math.atan2(player.y - COMPASS_POS.y, player.x - COMPASS_POS.x) + stormDrift;
+    }
+
+    if (input.pointer.active) {
+      const dx = input.pointer.x - COMPASS_POS.x;
+      const dy = input.pointer.y - COMPASS_POS.y;
+      if (dx * dx + dy * dy > 16) {
+        return Math.atan2(dy, dx) + stormDrift;
+      }
+    }
+
+    return Math.atan2(player.y - COMPASS_POS.y, player.x - COMPASS_POS.x) + stormDrift;
+  }
+
   _updateCompass(dt) {
-    const { compass, input, player } = this;
+    const { compass } = this;
     const stormDrift = this.environment.declinationStorm.active
       ? Math.sin(this.elapsedTime * 2.1) * this.environment.declinationStorm.driftAngle
       : 0;
@@ -742,16 +769,8 @@ export class Game {
       const swayRate = this.settings.get().reducedAnimations ? 0.16 : 0.55;
       const swayAmp = this.settings.get().reducedAnimations ? 0.15 : 0.9;
       compass.targetAngle = Math.sin(this.elapsedTime * swayRate) * swayAmp - Math.PI * 0.25 + stormDrift;
-    } else if (player.movedByKeys) {
-      compass.targetAngle = Math.atan2(player.y - COMPASS_POS.y, player.x - COMPASS_POS.x) + stormDrift;
-    } else if (input.pointer.active) {
-      const dx = input.pointer.x - COMPASS_POS.x;
-      const dy = input.pointer.y - COMPASS_POS.y;
-      if (dx * dx + dy * dy > 16) {
-        compass.targetAngle = Math.atan2(dy, dx) + stormDrift;
-      }
     } else {
-      compass.targetAngle = Math.atan2(player.y - COMPASS_POS.y, player.x - COMPASS_POS.x) + stormDrift;
+      compass.targetAngle = this._getAimAngle();
     }
 
     // Smooth spring-damped needle rotation
@@ -782,15 +801,36 @@ export class Game {
       this._updateEnvironment(dt);
       this.player.update(dt, this.input, this.chartBounds);
       this.bellows.update(dt, this.environment.thermalPhase);
+      if (this.temperature.isOverheated()) {
+        this.setState(GAME_STATES.GAME_OVER);
+        return;
+      }
       this.temperature.update(dt, this.environment);
 
+      if (this.temperature.isColdOut()) {
+        this.setState(GAME_STATES.GAME_OVER);
+        return;
+      }
+
       const safeCount = this.temperature.getSafeCount();
+      if (safeCount === this.temperature.hearths.length) {
+        this.stabilityTime += dt;
+      } else {
+        this.stabilityTime = 0;
+      }
+
+      this.ui.updateStability(this.stabilityTime, STABILITY_GOAL_SECONDS);
       if (safeCount > 0) {
         this.score += safeCount * 10 * dt;
       }
 
       this.ui.updateTemperature(this.temperature.value);
       this.ui.updateSessionMetrics(this.playTime, this.score);
+
+      if (this.stabilityTime >= STABILITY_GOAL_SECONDS) {
+        this.setState(GAME_STATES.LEVEL_COMPLETED);
+        return;
+      }
     }
   }
 
